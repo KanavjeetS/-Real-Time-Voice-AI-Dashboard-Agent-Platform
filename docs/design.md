@@ -1,0 +1,93 @@
+# Design Document — `bilingual-voice-agent`
+
+**Version:** 2.0  
+**Date:** 2026-11-29  
+**Branch:** `feat/fde-upgrade-bilingual-voice-agent`
+
+---
+
+## 1. Users & Context
+
+- **Primary users:** Outbound loan sales operators (`operator`), platform administrators (`admin`), and QA/compliance supervisors (`viewer`) at an Indian NBFC / lending organization.
+- **Task:** Dial qualified leads in English, Hindi, or Hinglish over Twilio Media Streams (`G.711 μ-law 8 kHz`), classify caller intent with calibrated confidence, confirm loan amounts (`"Did you say 5 lakh?"`), handle objections, book callbacks into CRM, enforce DNC opt-outs, and warm-transfer hot/escalated leads to human specialists — with full offline simulation (`< 5 min`, zero paid API keys).
+
+---
+
+## 2. Goals & Production Bar
+
+| ID | Goal | Success Metric / Verification |
+|---|---|---|
+| G1 | Accurate bilingual intent classification | Macro-F1 ≥ +10pp over keyword baseline on locked 300-utterance set (`intent_heldout_300.jsonl`) |
+| G2 | Low perceived turn latency | Sentence-level TTS streaming + single combined LLM call; p95 STT→first-TTS ≤ 1500ms |
+| G3 | Responsive barge-in | Task + chunk-loop cancellation with 150ms speech debounce; agent audio stops ≤ 300ms |
+| G4 | Bilingual parity | Hindi vs English Macro-F1 gap ≤ 5pp; Devanagari/Latin script-first detection |
+| G5 | Task completion & slot accuracy | ≥ 85% scripted scenario completion; explicit loan-amount confirmation & callback booking |
+| G6 | Security & TRAI/DPDP controls | Per-user RBAC, Twilio HMAC + WS stream tokens, rate limits, PII redaction, DNC, signed recordings |
+| G7 | Offline reproducible demo & telemetry | `docker compose up` (`18081`/`13000`) & `python -m simulator.run --calls 50` in < 5 min; per-turn OTel/Prometheus spans |
+
+---
+
+## 3. Non-Goals
+
+- GPU-accelerated local LLM inference (CPU-only environment; Groq API for live LLM, deterministic offline engine for CI/demo).
+- Inbound IVR multi-queue call routing.
+- Legal certification for RBI DPDP / TRAI UCC (technical controls provided; legal sign-off required before production campaigns).
+
+---
+
+## 4. Architecture
+
+```
+Caller / Simulator (G.711 μ-law 8kHz WS)
+   │  POST /api/v1/ws/twilio/twiml  (X-Twilio-Signature HMAC + XML-escaped Parameters + ?token=)
+   ▼
+Twilio / Offline Simulator ──► WS /api/v1/ws/twilio?token=<HMAC-SHA256>
+   │
+   ├──► Speech Guard & Barge-In Controller (RMS > threshold, 150ms debounce)
+   │       ├─► Cancels active_turn_task + sets tts_cancel_event + sends {"event":"clear"}
+   │
+   ├──► Streaming STT (Deepgram nova-2 + 8s stall watchdog) ──► fallback ──► Batch STT (Groq/Offline)
+   │
+   ├──► ConversationOrchestrator (Redis MemoryStore + State Machine TRANSITIONS)
+   │       ├─► Injects memory.context_block(), state_guidance, objection_prompt, slot confirmation
+   │       ├─► Single combined LLM call (INTENT / ACTION / CONFIDENCE / SAY, leak-proof fallback)
+   │       ├─► Loan-amount extraction & confirmation ("Did you say 5 lakh?")
+   │       ├─► Tool handlers: book_callback -> CallbackBooking, DNC opt-out -> DNCEntry, warm transfer
+   │
+   └──► Sentence-Level Streaming TTS (Edge / Kokoro / Offline, splits on . ? ! ।) ──► 20ms mulaw chunks
+```
+
+### 4.1 Security, RBAC & Compliance Controls
+- **Authentication & RBAC (`admin`, `operator`, `viewer`):** `POST /api/v1/auth/login` verifies PBKDF2-SHA256 passwords in constant time and issues HS256 JWTs signed with `SECRET_KEY`; `X-API-Key` is supported for service/CI callers. `SECRET_KEY` is mandatory (`>=16` chars) in `production`, with a startup-warned deterministic fallback only in non-production.
+  - `viewer`: read calls, transcripts, dashboard stats, analytics, agents, DNC list, callbacks, signed recordings.
+  - `operator`: initiate outbound calls, book callbacks, manage DNC entries, trigger warm transfer & simulator runs.
+  - `admin`: create, update, and deactivate multi-tenant agent profiles (including per-tenant keys/numbers).
+- **Twilio & WebSocket Hardening:** `POST /api/v1/ws/twilio/twiml`, `POST /api/v1/calls/status`, and `POST /api/v1/calls/recording-status` verify `X-Twilio-Signature` via `twilio.request_validator.RequestValidator` whenever `TWILIO_VALIDATE_SIGNATURE=true`. TwiML escapes `agentId` with `xml.sax.saxutils.escape` after UUID/slug validation and embeds a short-lived HMAC-SHA256 `?token=` for `WS /api/v1/ws/twilio`.
+- **Rate Limits, Request Guard & CORS:** Thread-safe `TokenBucketRateLimiter` enforces both per-user and global outbound call budgets on `/api/v1/calls/initiate` and webhooks. HTTP middleware injects `X-Request-ID`, rejects oversized payloads (`413`) using `Settings.MAX_BODY_BYTES`, and enforces explicit `CORS_ALLOWED_ORIGINS` (no wildcard regex with credentials).
+- **PII Redaction & Stage 1 Fixes:** A `structlog` processor applies `redact_pii` + recursive `sanitize_dict` (arbitrary nested lists/tuples) across every log event before serialization; `redact_pii(text)[:N]` redacts prior to truncation; `_SECRET_RE` covers `+/=` base64 tokens and `gsk_`/`AC`/`SK`/`dg_` prefixes; `sanitize_input_text` rejects `0x00`, `0x7f`, C1 controls (`0x80-0x9f`), and Unicode bidi overrides, using bounds from `Settings`.
+- **Consent, Indian Calling Hours & DNC:** Call greetings state bilingual recording consent (`"This call may be recorded for quality purposes..."` / `"यह कॉल गुणवत्ता के लिए रिकॉर्ड की जा सकती है..."`). `CALLING_HOURS_START_IST`/`END_IST` (09:00–21:00 IST) guard outbound dialing when `ENFORCE_CALLING_HOURS=true`. `DNCEntry` blocks pre-dial initiation (`409`) and auto-enrolls opt-out callers (`"stop calling"` / `"कॉल मत करो"`).
+- **Signed Recording URLs:** Raw Twilio `RecordingUrl` values are never exposed on `/calls` or `/dashboard/stats`; responses return HMAC-SHA256 signed `/api/v1/recordings/{call_id}?expires=...&sig=...` URLs verified by the proxy playback endpoint.
+
+### 4.2 Voice Pipeline, Senior Features & Telemetry
+- **Deepgram 8s Watchdog & Single-Path Routing:** When Deepgram is healthy, buffered VAD skips duplicate turn dispatch; if audio flows for `>8.0s` without Deepgram events, the watchdog closes the stalled stream and falls back transparently to batch STT.
+- **Loan-Amount Confirmation, Callback Booking & Warm Transfer:** Loan extractor ignores times/durations (`"2 pm"`, `"10 minutes"`), stages `loan_amount_pending_confirm`, prompts `"Did you say 5 lakh?"`, confirms on affirmative turn, and persists to `Lead` and `Call`. Callback requests persist to `CallbackBooking`. On `ESCALATE`, `trigger_warm_transfer()` updates the Twilio call via `<Dial>` to `agent.escalation_number` / `WARM_TRANSFER_NUMBER` (or simulates in offline mode) and records `transfer_status`.
+- **Transcript-Verified Summary & Multi-Tenant Agents:** `verify_summary_against_transcript()` checks numeric amounts and claims in post-call summaries against actual `CallTurn` transcripts (`summary_verified`, `ungrounded_claims`). `Agent` profiles support `tenant_id`, `phone_number`, `escalation_number`, `api_key_hash`, `greeting_en`, and `greeting_hi`.
+- **Per-Turn Observability & Simulator:** Every turn emits OpenTelemetry spans (`voice.turn`, `voice.stt`, `voice.llm`, `voice.tts`, `voice.playback`) and Prometheus histograms (`stt_ms`, `llm_ms`, `tts_ms`, `playback_ms`, `barge_in_stop_ms`). `simulator/` runs multi-call E2E sessions over real `WS /api/v1/ws/twilio?token=...` using 8 kHz G.711 μ-law audio frames.
+- **Data Layer & Host Ports:** Cross-dialect SQLAlchemy `Uuid` + Alembic migrations support both PostgreSQL (`asyncpg`) and SQLite (`aiosqlite`). Docker Compose maps `${VOICE_HOST_PORT:-18081}:8080` and `${FRONTEND_HOST_PORT:-13000}:3000` to avoid occupied host ports (`3000`, `8080`, `5432`, `6379`).
+
+---
+
+## 5. Architecture Decision Records (`docs/adr/`)
+- `0001-single-combined-llm-call-and-confidence.md`
+- `0002-sentence-level-tts-streaming-and-barge-in.md`
+- `0003-rbac-auth-twilio-hmac-and-rate-limiting.md`
+- `0004-signed-recording-urls-and-pii-redaction.md`
+- `0005-offline-websocket-audio-simulator.md`
+- `0006-warm-transfer-and-dnc-compliance.md`
+
+---
+
+## 6. Known Risks & Limitations
+- Live Groq, Deepgram, and Twilio PSTN benchmarks remain `BLOCKED_AWAITING_CREDENTIALS` until live keys are supplied; offline deterministic adapters and the WebSocket audio simulator validate all orchestration, security, and streaming paths locally.
+- Edge TTS requires outbound network and `ffmpeg` in live mode; local/CI tests use the offline 8 kHz μ-law synthesizer (`TTS_PROVIDER=offline`).
+- In-memory token-bucket rate limiting resets on process restart; multi-replica production deployments should back buckets with Redis Lua scripts.

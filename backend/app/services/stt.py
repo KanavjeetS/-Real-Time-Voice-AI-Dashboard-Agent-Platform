@@ -1,66 +1,77 @@
-"""
-AI Calling Agent — Speech-to-Text Service
+"""AI Calling Agent — Speech-to-Text Service with Offline, Groq, and Faster-Whisper paths."""
 
-CRITICAL FIX: Language auto-detection enabled.
-Audit identified GROQ_STT_LANGUAGE=hi hardcoded, breaking English callers.
-This service uses Whisper multilingual mode with per-utterance language detection.
-"""
+from __future__ import annotations
+
 import asyncio
-import time
 import io
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Protocol, cast
+
 import structlog
-from typing import Optional
+
 from app.core.config import settings
+from app.core.reliability import RetryPolicy, execute_with_reliability, stt_circuit_breaker
+from app.services.providers_offline import OfflineSTT
 from app.utils.audio import pcm16_to_wav
 
 log = structlog.get_logger()
 
-# Twilio μ-law decode → PCM at 8 kHz mono
 STT_SAMPLE_RATE = 8000
 
-_faster_whisper_model = None
-_executor = None
+
+class _WhisperLike(Protocol):
+    def transcribe(
+        self,
+        audio: object,
+        *,
+        beam_size: int,
+        language: str | None,
+        vad_filter: bool,
+        vad_parameters: dict[str, int],
+    ) -> tuple[Any, Any]: ...
 
 
-def _get_executor():
+_faster_whisper_model: _WhisperLike | None = None
+_executor: ThreadPoolExecutor | None = None
+
+
+def _get_executor() -> ThreadPoolExecutor:
     global _executor
     if _executor is None:
-        from concurrent.futures import ThreadPoolExecutor
         _executor = ThreadPoolExecutor(
-            max_workers=max(2, (settings.MAX_CONCURRENT_CALLS // 2)),
+            max_workers=max(2, settings.MAX_CONCURRENT_CALLS // 2),
             thread_name_prefix="stt_worker",
         )
     return _executor
 
 
 class STTService:
-    """
-    Speech-to-Text service with automatic language detection.
-
-    Strategy:
-    - free/balanced tier: Groq Whisper API (auto-detect when language omitted)
-    - full tier: local faster-whisper
-    """
+    """Speech-to-Text service supporting offline, Groq Whisper, and local faster-whisper."""
 
     @classmethod
-    async def warm_up(cls):
-        """Pre-load models on startup to avoid cold-start latency."""
-        if settings.MODEL_TIER in ("balanced", "full"):
+    async def warm_up(cls) -> None:
+        """Pre-load local Whisper model on startup if full tier is selected."""
+        if settings.effective_stt_provider == "faster-whisper":
             log.info("stt.warming_up", tier=settings.MODEL_TIER)
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             await loop.run_in_executor(_get_executor(), cls._load_local_model)
             log.info("stt.warmed")
 
     @classmethod
-    def _load_local_model(cls):
+    def _load_local_model(cls) -> _WhisperLike:
         global _faster_whisper_model
         if _faster_whisper_model is None:
             from faster_whisper import WhisperModel
-            _faster_whisper_model = WhisperModel(
-                "large-v3",
-                device="cpu",
-                compute_type="int8",
-                num_workers=2,
+
+            _faster_whisper_model = cast(
+                _WhisperLike,
+                WhisperModel(
+                    "large-v3",
+                    device="cpu",
+                    compute_type="int8",
+                    num_workers=2,
+                ),
             )
             log.info("stt.local_model_loaded")
         return _faster_whisper_model
@@ -69,28 +80,27 @@ class STTService:
     async def transcribe(
         cls,
         audio_bytes: bytes,
-        hint_language: Optional[str] = None,
+        hint_language: str | None = None,
         sample_rate: int = STT_SAMPLE_RATE,
-    ) -> dict:
-        """
-        Transcribe PCM 16-bit mono audio.
-
-        Returns:
-            transcript, language, confidence, latency_ms
-        """
+    ) -> dict[str, Any]:
+        """Transcribe 16-bit signed PCM mono audio."""
         start = time.monotonic()
+        provider = settings.effective_stt_provider
 
-        if settings.MODEL_TIER in ("free", "balanced"):
-            result = await cls._transcribe_groq(audio_bytes, hint_language, sample_rate)
-        else:
+        if provider == "offline":
+            result = await OfflineSTT.transcribe(audio_bytes, hint_language=hint_language)
+        elif provider == "faster-whisper":
             result = await cls._transcribe_local(audio_bytes, hint_language, sample_rate)
+        else:
+            result = await cls._transcribe_groq(audio_bytes, hint_language, sample_rate)
 
-        result["latency_ms"] = int((time.monotonic() - start) * 1000)
+        result["latency_ms"] = max(1, int((time.monotonic() - start) * 1000))
         log.debug(
             "stt.transcribed",
+            provider=provider,
             language=result["language"],
             latency_ms=result["latency_ms"],
-            chars=len(result["transcript"]),
+            chars=len(str(result["transcript"])),
         )
         return result
 
@@ -98,70 +108,83 @@ class STTService:
     async def _transcribe_groq(
         cls,
         audio_bytes: bytes,
-        hint_language: Optional[str],
+        hint_language: str | None,
         sample_rate: int,
-    ) -> dict:
-        """Transcribe via Groq Whisper API with a valid WAV payload."""
+    ) -> dict[str, Any]:
         if not settings.GROQ_API_KEY:
-            log.error("stt.groq_missing_api_key")
-            return {"transcript": "", "language": "en", "confidence": 0.0}
+            log.warning("stt.groq_missing_key_using_offline")
+            return await OfflineSTT.transcribe(audio_bytes, hint_language=hint_language)
 
         from groq import AsyncGroq
 
         client = AsyncGroq(api_key=settings.GROQ_API_KEY)
         wav_bytes = pcm16_to_wav(audio_bytes, sample_rate=sample_rate)
-
-        kwargs = {
-            "file": ("audio.wav", io.BytesIO(wav_bytes), "audio/wav"),
-            "model": settings.GROQ_STT_MODEL,
-            "response_format": "verbose_json",
-            "temperature": 0.0,
-        }
         lang = hint_language or (settings.GROQ_STT_LANGUAGE or None)
-        if lang in ("en", "hi"):
-            kwargs["language"] = lang
-            if lang == "en":
-                kwargs["prompt"] = (
-                    "English phone call. Customer speaking English. Loan follow-up conversation."
-                )
-            else:
-                kwargs["prompt"] = "Hindi phone call. Customer speaking Hindi."
+        prompt_text: str | None = None
+        if lang == "en":
+            prompt_text = (
+                "English phone call. Customer speaking English. Loan follow-up conversation."
+            )
+        elif lang == "hi":
+            prompt_text = "Hindi phone call. Customer speaking Hindi."
 
         try:
-            transcript = await client.audio.transcriptions.create(**kwargs)
+
+            async def _invoke() -> object:
+                if lang in ("en", "hi"):
+                    return await client.audio.transcriptions.create(
+                        file=("audio.wav", io.BytesIO(wav_bytes), "audio/wav"),
+                        model=settings.GROQ_STT_MODEL,
+                        response_format="verbose_json",
+                        temperature=0.0,
+                        language=lang,
+                        prompt=prompt_text or "",
+                    )
+                return await client.audio.transcriptions.create(
+                    file=("audio.wav", io.BytesIO(wav_bytes), "audio/wav"),
+                    model=settings.GROQ_STT_MODEL,
+                    response_format="verbose_json",
+                    temperature=0.0,
+                )
+
+            transcript = await execute_with_reliability(
+                _invoke,
+                timeout_sec=8.0,
+                retry_policy=RetryPolicy(max_attempts=2, base_delay_sec=0.05),
+                circuit_breaker=stt_circuit_breaker,
+            )
             text = ""
             language = "en"
             if hasattr(transcript, "text"):
-                text = (transcript.text or "").strip()
-                language = getattr(transcript, "language", None) or "en"
+                text = (str(transcript.text) or "").strip()
+                language = str(getattr(transcript, "language", None) or "en")
             elif isinstance(transcript, dict):
-                text = (transcript.get("text") or "").strip()
-                language = transcript.get("language") or "en"
+                text = str(transcript.get("text") or "").strip()
+                language = str(transcript.get("language") or "en")
             return {
                 "transcript": text,
                 "language": language,
                 "confidence": 1.0,
             }
-        except Exception as e:
-            log.error("stt.groq_error", error=str(e))
+        except Exception as exc:
+            log.error("stt.groq_error", error=str(exc))
             return {"transcript": "", "language": "en", "confidence": 0.0}
 
     @classmethod
     async def _transcribe_local(
         cls,
         audio_bytes: bytes,
-        hint_language: Optional[str],
+        hint_language: str | None,
         sample_rate: int,
-    ) -> dict:
-        """Transcribe via local faster-whisper."""
-        loop = asyncio.get_event_loop()
+    ) -> dict[str, Any]:
+        _ = sample_rate
+        loop = asyncio.get_running_loop()
 
-        def _run():
+        def _run() -> dict[str, Any]:
             import numpy as np
+
             model = cls._load_local_model()
-            audio_array = (
-                np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-            )
+            audio_array = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
             segments, info = model.transcribe(
                 audio_array,
                 beam_size=5,
@@ -169,15 +192,15 @@ class STTService:
                 vad_filter=True,
                 vad_parameters={"min_silence_duration_ms": 300},
             )
-            text = " ".join(seg.text for seg in segments).strip()
+            text = " ".join(str(seg.text) for seg in segments).strip()
             return {
                 "transcript": text,
-                "language": info.language,
-                "confidence": info.language_probability,
+                "language": str(info.language),
+                "confidence": float(info.language_probability),
             }
 
         try:
             return await loop.run_in_executor(_get_executor(), _run)
-        except Exception as e:
-            log.error("stt.local_error", error=str(e))
+        except Exception as exc:
+            log.error("stt.local_error", error=str(exc))
             return {"transcript": "", "language": "en", "confidence": 0.0}

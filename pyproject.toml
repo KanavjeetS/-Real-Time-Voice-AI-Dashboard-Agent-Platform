@@ -1,0 +1,118 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bilingual-voice-agent"
+version = "1.0.0"
+description = "Real-time bilingual (English/Hindi/Hinglish) AI voice calling agent platform with Twilio Media Streams, Groq/Deepgram/Edge-TTS, RBAC security, and offline WebSocket simulator."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [
+    { name = "Kanav Jeet Singh", email = "155483388+KanavjeetS@users.noreply.github.com" },
+]
+dependencies = [
+    "fastapi>=0.115.6,<1.0.0",
+    "uvicorn[standard]>=0.32.1,<1.0.0",
+    "pydantic>=2.10.4,<3.0.0",
+    "pydantic-settings>=2.6.1,<3.0.0",
+    "sqlalchemy[asyncio]>=2.0.36,<2.1.0",
+    "asyncpg>=0.30.0,<1.0.0",
+    "aiosqlite>=0.20.0,<1.0.0",
+    "greenlet>=3.1.1,<4.0.0",
+    "alembic>=1.14.0,<2.0.0",
+    "redis>=5.2.1,<6.0.0",
+    "httpx>=0.28.1,<1.0.0",
+    "twilio>=9.4.0,<10.0.0",
+    "groq>=0.28.0,<1.0.0",
+    "websockets>=14.1,<16.0",
+    "numpy>=2.0.2,<3.0.0",
+    "edge-tts>=7.2.8,<8.0.0",
+    "structlog>=24.4.0,<26.0.0",
+    "prometheus-client>=0.21.1,<1.0.0",
+    "opentelemetry-api>=1.28.0,<2.0.0",
+    "opentelemetry-sdk>=1.28.0,<2.0.0",
+    "pyjwt>=2.10.1,<3.0.0",
+    "python-multipart>=0.0.20,<1.0.0",
+    "python-dotenv>=1.0.1,<2.0.0",
+]
+
+[project.optional-dependencies]
+local-models = [
+    "faster-whisper>=1.1.1,<2.0.0",
+    "kokoro-onnx>=0.4.6,<1.0.0",
+    "sentence-transformers>=3.4.1,<4.0.0",
+    "scipy>=1.14.1,<2.0.0",
+    "soundfile>=0.12.1,<1.0.0",
+]
+otlp = [
+    "opentelemetry-exporter-otlp-proto-http>=1.28.0,<2.0.0",
+]
+dev = [
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pip-audit>=2.7.0",
+]
+
+[project.scripts]
+voice-simulator = "simulator.run:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/app", "simulator"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["backend", "simulator", "tests", "evals", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "ASYNC", "RUF"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Form"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "ANN"]
+"evals/**" = ["S101", "S311", "ANN"]
+"scripts/**" = ["S101", "ANN"]
+"alembic/**" = ["ANN", "I001"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_any_generics = true
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+mypy_path = "backend"
+
+[[tool.mypy.overrides]]
+module = [
+    "twilio.*",
+    "groq.*",
+    "edge_tts.*",
+    "faster_whisper.*",
+    "kokoro_onnx.*",
+    "scipy.*",
+    "opentelemetry.exporter.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["backend", "."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q --strict-markers"
+filterwarnings = [
+    "error",
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:Warning",
+]

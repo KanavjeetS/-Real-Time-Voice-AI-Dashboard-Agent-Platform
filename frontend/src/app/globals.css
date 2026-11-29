@@ -45,6 +45,11 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
+:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
 @layer components {
   .bg-aurora {
     @apply fixed inset-0 -z-10 overflow-hidden pointer-events-none;
@@ -57,7 +62,7 @@ body {
   }
 
   .glass-panel {
-    @apply rounded-2xl border border-white/10 backdrop-blur-2xl transition-all duration-500 ease-out;
+    @apply rounded-2xl border border-white/10 backdrop-blur-2xl transition-all duration-300 ease-out;
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
     box-shadow:
       inset 0 1px 1px 0 rgba(255, 255, 255, 0.1),
@@ -71,26 +76,25 @@ body {
       inset 0 1px 2px 0 rgba(255, 255, 255, 0.15),
       0 12px 40px -4px rgba(0, 0, 0, 0.6),
       0 0 30px 2px rgba(99, 102, 241, 0.1);
-    transform: translateY(-2px);
   }
 
   .glass-input {
-    @apply w-full rounded-xl border border-white/10 bg-black/40 px-4 py-4 text-xl font-mono text-white
-      backdrop-blur-md shadow-inner outline-none transition-all
-      focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/50;
+    @apply w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-base font-mono text-white
+      placeholder:text-zinc-400 backdrop-blur-md shadow-inner outline-none transition-colors
+      focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/50;
   }
 
   .glass-pill {
-    @apply rounded-full border border-white/10 bg-white/5 px-4 py-2 backdrop-blur-md shadow-inner;
+    @apply rounded-full border border-white/15 bg-white/5 px-4 py-2 backdrop-blur-md shadow-inner;
   }
 
   .btn-primary {
-    @apply flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white
-      shadow-[0_0_15px_rgba(99,102,241,0.3)] transition-all hover:bg-indigo-500 active:scale-95;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white
+      shadow-[0_0_15px_rgba(99,102,241,0.3)] transition-colors hover:bg-indigo-500 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .badge-pill {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider;
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider;
   }
 
   .no-scrollbar::-webkit-scrollbar {
@@ -103,5 +107,20 @@ body {
 
   .animate-pulse-slow {
     animation: pulse-slow 3s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blur,
+  .animate-pulse-slow {
+    animation: none !important;
+  }
+
+  .glass-panel,
+  .glass-panel:hover,
+  .btn-primary,
+  .glass-input {
+    transition: none !important;
+    transform: none !important;
   }
 }

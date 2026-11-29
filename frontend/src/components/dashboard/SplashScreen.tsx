@@ -1,72 +1,46 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Mic } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Mic, X } from "lucide-react";
 
-export function SplashScreen() {
+interface SplashScreenProps {
+  onDismiss?: () => void;
+}
+
+export function SplashScreen({ onDismiss }: SplashScreenProps) {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
     <motion.div
+      role="status"
+      aria-label="Loading voice dashboard"
       initial={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.02 }}
-      transition={{ duration: 0.6, ease: "easeInOut" }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: prefersReducedMotion ? 0 : 0.25, ease: "easeInOut" }}
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#030303]"
     >
-      <motion.div
-        className="absolute inset-0 bg-gradient-to-t from-indigo-500/10 to-transparent"
-        animate={{ opacity: [0.5, 0.8, 0.5] }}
-        transition={{ duration: 3, repeat: Infinity }}
-      />
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8 }}
-        className="z-10 flex flex-col items-center gap-8"
-      >
-        <motion.div className="relative">
-          <motion.div
-            animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.6, 0.3] }}
-            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute inset-0 rounded-full bg-indigo-500 blur-2xl"
-          />
-          <motion.div
-            className="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-white/20 bg-indigo-600 shadow-2xl"
-            animate={{ rotate: [0, 2, -2, 0] }}
-            transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-          >
-            <Mic className="h-10 w-10 text-white" />
-          </motion.div>
-        </motion.div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Skip loading screen"
+          className="absolute right-6 top-6 flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          Skip
+        </button>
+      )}
+      <div className="z-10 flex flex-col items-center gap-6">
+        <div className="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-white/20 bg-indigo-600 shadow-2xl">
+          <Mic className="h-10 w-10 text-white" aria-hidden="true" />
+        </div>
         <div className="space-y-2 text-center">
           <h1 className="text-3xl font-bold tracking-tighter text-white">AI CALLING AGENT</h1>
-          <motion.div
-            className="flex items-center justify-center gap-3"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            <span className="h-px w-12 bg-indigo-500/30" />
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-zinc-500">Neural Voice Interface</p>
-            <span className="h-px w-12 bg-indigo-500/30" />
-          </motion.div>
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-zinc-300">
+            Bilingual Voice AI Platform
+          </p>
         </div>
-        <div className="mt-8 flex flex-col items-center gap-4">
-          <div className="relative h-0.5 w-48 overflow-hidden rounded-full bg-white/5">
-            <motion.div
-              initial={{ x: "-100%" }}
-              animate={{ x: "100%" }}
-              transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
-              className="absolute inset-0 w-full bg-gradient-to-r from-transparent via-indigo-500 to-transparent"
-            />
-          </div>
-          <motion.p
-            animate={{ opacity: [0.4, 1, 0.4] }}
-            transition={{ duration: 2, repeat: Infinity }}
-            className="text-[10px] font-bold uppercase tracking-widest text-indigo-400"
-          >
-            Connecting to voice gateway…
-          </motion.p>
-        </div>
-      </motion.div>
+      </div>
     </motion.div>
   );
 }

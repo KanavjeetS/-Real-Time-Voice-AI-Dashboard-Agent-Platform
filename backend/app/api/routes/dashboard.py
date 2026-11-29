@@ -1,25 +1,42 @@
-"""AI Calling Agent — Dashboard API Routes"""
-from fastapi import APIRouter
+"""AI Calling Agent — Dashboard API Routes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+
+from app.core.config import settings
+from app.core.security import AuthPrincipal, require_viewer
 from app.services.crm import CRMService
 
 router = APIRouter()
 
 
 @router.get("/dashboard/stats")
-async def dashboard_stats():
+async def dashboard_stats(
+    _principal: AuthPrincipal = Depends(require_viewer),
+) -> dict[str, Any]:
     """Return aggregated dashboard metrics."""
     return await CRMService.get_dashboard_stats()
 
 
 @router.get("/crm/leads")
-async def list_leads(limit: int = 50):
+async def list_leads(
+    limit: int = Query(default=50, ge=1, le=200),
+    _principal: AuthPrincipal = Depends(require_viewer),
+) -> dict[str, Any]:
     """List CRM leads."""
-    if not __import__('app.core.config', fromlist=['settings']).settings.db_configured:
+    if not settings.db_configured:
         return {"leads": [], "warning": "Database not configured"}
     try:
+        from sqlalchemy import select
+
         from app.db.session import AsyncSessionLocal
         from app.models.call import Lead
-        from sqlalchemy import select
+
+        if AsyncSessionLocal is None:
+            return {"leads": [], "warning": "Database session not initialized"}
 
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(Lead).order_by(Lead.created_at.desc()).limit(limit))
@@ -27,15 +44,16 @@ async def list_leads(limit: int = 50):
             return {
                 "leads": [
                     {
-                        "id": str(l.id),
-                        "phone": l.phone,
-                        "name": l.name,
-                        "status": l.status,
-                        "loan_type": l.loan_type,
-                        "loan_amount": float(l.loan_amount) if l.loan_amount else None,
+                        "id": str(lead.id),
+                        "phone": lead.phone,
+                        "name": lead.name,
+                        "status": lead.status,
+                        "loan_type": lead.loan_type,
+                        "loan_amount": float(lead.loan_amount) if lead.loan_amount else None,
+                        "callback_time": lead.callback_time,
                     }
-                    for l in leads
+                    for lead in leads
                 ]
             }
-    except Exception as e:
-        return {"leads": [], "error": str(e)}
+    except Exception as exc:
+        return {"leads": [], "error": str(exc)}
