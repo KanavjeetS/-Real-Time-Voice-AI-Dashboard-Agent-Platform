@@ -77,7 +77,9 @@ def upgrade() -> None:
         sa.Column("summary", sa.Text(), nullable=True),
         sa.Column("summary_verified", sa.Boolean(), nullable=True),
         sa.Column("recording_url", sa.Text(), nullable=True),
-        sa.Column("slack_alert_sent", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column(
+            "slack_alert_sent", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("ended_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),

@@ -6,6 +6,7 @@ Run once to produce evals/data/intent_heldout_300.jsonl.
 
 Usage: python evals/generate_dataset.py
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -458,7 +459,7 @@ TEMPLATES: dict[str, dict[str, list[str]]] = {
 }
 
 LANG_CODES = ["en", "hi", "hinglish"]
-PER_INTENT_PER_LANG = 12  # 8 intents × 3 langs × 12 = 288, top-up 4 to reach 300
+PER_INTENT_PER_LANG = 12  # 8 intents x 3 langs x 12 = 288, top-up 4 to reach 300
 
 
 def generate(out_path: Path) -> None:
@@ -472,12 +473,14 @@ def generate(out_path: Path) -> None:
             chosen = rng.sample(pool, min(PER_INTENT_PER_LANG, len(pool)))
             for text in chosen:
                 uid += 1
-                records.append({
-                    "id": f"{lang}_{uid:04d}",
-                    "text": text,
-                    "language": lang,
-                    "label": intent,
-                })
+                records.append(
+                    {
+                        "id": f"{lang}_{uid:04d}",
+                        "text": text,
+                        "language": lang,
+                        "label": intent,
+                    }
+                )
 
     # Shuffle deterministically
     rng.shuffle(records)
@@ -489,12 +492,14 @@ def generate(out_path: Path) -> None:
         pool = TEMPLATES[intent][lang]
         text = rng.choice(pool)
         uid += 1
-        records.append({
-            "id": f"{lang}_{uid:04d}_extra",
-            "text": text,
-            "language": lang,
-            "label": intent,
-        })
+        records.append(
+            {
+                "id": f"{lang}_{uid:04d}_extra",
+                "text": text,
+                "language": lang,
+                "label": intent,
+            }
+        )
 
     records = records[:300]
 
@@ -509,6 +514,7 @@ def generate(out_path: Path) -> None:
 
     # Distribution check
     from collections import Counter
+
     lang_counts = Counter(r["language"] for r in records)
     intent_counts = Counter(r["label"] for r in records)
     print("Language distribution:", dict(lang_counts))

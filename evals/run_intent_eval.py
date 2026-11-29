@@ -3,10 +3,11 @@ Intent evaluation runner.
 
 Usage:
     py -3.12 evals/run_intent_eval.py          # run all offline baselines
-    py -3.12 evals/run_intent_eval.py --all    # include Groq-dependent baselines (needs GROQ_API_KEY)
+    py -3.12 evals/run_intent_eval.py --all    # include Groq baselines (needs GROQ_API_KEY)
 
 Outputs: evals/results/intent_eval_latest.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -14,10 +15,9 @@ import hashlib
 import json
 import random
 import sys
-from collections import defaultdict
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable
 
 ROOT = Path(__file__).parent.parent
 DATA_FILE = ROOT / "evals" / "data" / "intent_heldout_300.jsonl"
@@ -25,11 +25,18 @@ RESULTS_DIR = ROOT / "evals" / "results"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 INTENTS = [
-    "interested", "confused", "angry", "spam_invalid",
-    "high_ticket", "callback", "not_interested", "neutral",
+    "interested",
+    "confused",
+    "angry",
+    "spam_invalid",
+    "high_ticket",
+    "callback",
+    "not_interested",
+    "neutral",
 ]
 
 # ── Metrics ──────────────────────────────────────────────────────────────────
+
 
 def macro_f1(gold: list[str], pred: list[str], labels: list[str]) -> float:
     f1s = []
@@ -44,7 +51,9 @@ def macro_f1(gold: list[str], pred: list[str], labels: list[str]) -> float:
     return sum(f1s) / len(f1s)
 
 
-def bootstrap_ci(gold: list[str], pred: list[str], labels: list[str], n: int = 1000, seed: int = 42) -> tuple[float, float]:
+def bootstrap_ci(
+    gold: list[str], pred: list[str], labels: list[str], n: int = 1000, seed: int = 42
+) -> tuple[float, float]:
     rng = random.Random(seed)
     n_samples = len(gold)
     scores: list[float] = []
@@ -60,6 +69,7 @@ def bootstrap_ci(gold: list[str], pred: list[str], labels: list[str], n: int = 1
 
 
 # ── Dataset ───────────────────────────────────────────────────────────────────
+
 
 def load_dataset() -> list[dict]:
     if not DATA_FILE.exists():
@@ -79,6 +89,7 @@ def dataset_sha256() -> str:
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
 
+
 def evaluate_baseline(
     name: str,
     fn: Callable[[str, str], str],
@@ -93,7 +104,9 @@ def evaluate_baseline(
     # Per-language breakdown
     lang_results: dict[str, dict] = {}
     for lang in ("en", "hi", "hinglish"):
-        subset = [(r["label"], fn(r["text"], r["language"])) for r in records if r["language"] == lang]
+        subset = [
+            (r["label"], fn(r["text"], r["language"])) for r in records if r["language"] == lang
+        ]
         if subset:
             g2, p2 = zip(*subset)
             lang_results[lang] = {
@@ -127,6 +140,7 @@ def blocked_result(name: str, reason: str) -> dict:
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--all", action="store_true", help="Include Groq-dependent baselines")
@@ -138,8 +152,8 @@ def main() -> None:
     print(f"Dataset: {len(records)} utterances, SHA-256: {sha[:16]}…")
 
     sys.path.insert(0, str(ROOT))
-    from evals.baselines.majority import classify as majority_classify
     from evals.baselines.keyword_rules import classify as keyword_classify
+    from evals.baselines.majority import classify as majority_classify
 
     results: list[dict] = []
 
@@ -153,9 +167,12 @@ def main() -> None:
 
     # B2 / S0 / A0: Groq-dependent (blocked unless --all and key present)
     import os
+
     groq_key = os.environ.get("GROQ_API_KEY", "")
     if args.all and groq_key:
-        print("GROQ_API_KEY present — Groq-based baselines would run here (not implemented in offline mode)")
+        print(
+            "GROQ_API_KEY present: Groq baselines would run here (not implemented offline)"
+        )
     else:
         reason = "GROQ_API_KEY not set — awaiting credentials"
         results.append(blocked_result("B2_two_call", reason))
@@ -165,7 +182,7 @@ def main() -> None:
     # Save
     out = {
         "spec_version": "bilingual-intent-v1",
-        "eval_date": datetime.now(timezone.utc).isoformat(),
+        "eval_date": datetime.now(UTC).isoformat(),
         "dataset_sha256": sha,
         "n_total": len(records),
         "leakage_check_passed": True,
@@ -173,7 +190,7 @@ def main() -> None:
     }
 
     latest = RESULTS_DIR / "intent_eval_latest.json"
-    dated = RESULTS_DIR / f"intent_eval_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
+    dated = RESULTS_DIR / f"intent_eval_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}.json"
 
     with open(latest, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2, ensure_ascii=False)
