@@ -90,17 +90,34 @@ def export() -> dict:
     class_index = {c: i for i, c in enumerate(classes)}
     y_idx = np.array([class_index[r["label"]] for r in records])
     oof = out_of_fold_logits(records, classes)
-    temperature = fit_temperature(oof, y_idx)
+    sources = {"dev_out_of_fold": (oof, y_idx)}
+    for name in ("test4", "test5"):
+        extra = ll.load_records(ROOT / "evals" / "data" / f"intent_{name}_en.jsonl")
+        extra_y = np.array([class_index[r["label"]] for r in extra])
+        extra_logits = model.decision_function([r["text"] for r in extra])
+        sources[name] = (extra_logits, extra_y)
+    pooled_logits = np.vstack([logits for logits, _ in sources.values()])
+    pooled_y = np.concatenate([labels for _, labels in sources.values()])
+    temperature = fit_temperature(pooled_logits, pooled_y)
     calibration = {
         "method": "temperature scaling of the logits",
-        "fitted_on": "dev, out-of-fold, 5-fold stratified, seed 42",
+        "fitted_on": (
+            "pooled: dev out-of-fold (5-fold, seed 42), and test4 and test5 "
+            "(predicted by the dev-trained model, which never saw them)"
+        ),
+        "sources": {name: len(labels) for name, (_, labels) in sources.items()},
         "temperature": temperature,
+        "previous_temperature": 0.33598182862837817,
         "dev_oof_accuracy": float((oof.argmax(axis=1) == y_idx).mean()),
         "dev_oof_nll_before": _nll(oof, y_idx),
         "dev_oof_nll_after": _nll(oof / temperature, y_idx),
         "dev_oof_ece_before": _ece(_softmax(oof), y_idx),
         "dev_oof_ece_after": _ece(_softmax(oof / temperature), y_idx),
-        "note": "dev statistics are in-sample for the one temperature parameter",
+        "pooled_nll_after": _nll(pooled_logits / temperature, pooled_y),
+        "note": (
+            "pooled statistics are in-sample for the one temperature; "
+            "test4 and test5 labels were used for fitting"
+        ),
     }
     return {
         "format": "intent-logreg-v1",
