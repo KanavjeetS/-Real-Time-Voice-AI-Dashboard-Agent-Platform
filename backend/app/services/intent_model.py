@@ -62,6 +62,10 @@ class IntentModel:
         if self._char["analyzer"] != "char_wb" or self._word["analyzer"] != "word":
             raise ValueError("unexpected feature layout")
         self._char_size = len(self._char["vocabulary"])
+        calibration = payload.get("calibration") or {}
+        self.temperature = float(calibration.get("temperature", 1.0))
+        if not self.temperature > 0.0:
+            raise ValueError("temperature must be positive")
         self._coef = np.asarray(payload["coef"], dtype=np.float64)
         self._intercept = np.asarray(payload["intercept"], dtype=np.float64)
         width = self._char_size + len(self._word["vocabulary"])
@@ -93,7 +97,7 @@ class IntentModel:
         return vector
 
     def predict_proba(self, text: str) -> np.ndarray:
-        scores = self._coef @ self.features(text) + self._intercept
+        scores = (self._coef @ self.features(text) + self._intercept) / self.temperature
         scores -= scores.max()
         exp = np.exp(scores)
         return exp / exp.sum()
