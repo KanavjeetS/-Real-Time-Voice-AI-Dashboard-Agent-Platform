@@ -1,0 +1,484 @@
+{
+  "spec_version": "simulator-calls-v1",
+  "mode": "offline_simulated_smoke",
+  "eval_date": "2026-11-30T06:30:15.952266+00:00",
+  "dataset_file": "simulator_scripts.jsonl",
+  "dataset_sha256": "71aae53908ae7f0538451fbda5ad902dd0ef9393e3c80c73e0030dc013487a82",
+  "scenarios_per_seed": 10,
+  "seeds": [
+    42
+  ],
+  "calls_per_system": 10,
+  "bootstrap_resamples": 1000,
+  "concurrency": 8,
+  "total_wall_time_seconds": 19.48,
+  "systems": [
+    {
+      "system_id": "B0_no_state_guidance",
+      "total_calls": 10,
+      "seeds_count": 1,
+      "errors_count": 0,
+      "errors_sample": [],
+      "task_completion_rate": 0.0,
+      "task_completion_ci_95": [
+        0.0,
+        0.0
+      ],
+      "slot_accuracy": 0.0,
+      "slot_accuracy_ci_95": [
+        0.0,
+        0.0
+      ],
+      "state_compliance_rate": 0.6,
+      "state_compliance_ci_95": [
+        0.3,
+        0.9
+      ],
+      "dnc_compliance_rate": 0.9,
+      "dnc_compliance_ci_95": [
+        0.7,
+        1.0
+      ],
+      "dnc_opt_out_recall": 0.0,
+      "escalation_recall": 0.0,
+      "escalation_precision": null,
+      "barge_in_calls": 2,
+      "barge_in_stop_success_rate": 0.0,
+      "false_barge_in_rate": 0.0,
+      "barge_in_samples": 0,
+      "p50_barge_in_stop_ms": null,
+      "p95_barge_in_stop_ms": null,
+      "p50_turn_latency_ms": 125.0,
+      "p50_turn_latency_ci_95": [
+        109.0,
+        141.0
+      ],
+      "p95_turn_latency_ms": 250.0,
+      "p95_turn_latency_ci_95": [
+        157.0,
+        266.0
+      ],
+      "p50_first_audio_ms": 2.0,
+      "p50_first_audio_ci_95": [
+        2.0,
+        15.0
+      ],
+      "p95_first_audio_ms": 18.0,
+      "p95_first_audio_ci_95": [
+        16.0,
+        32.0
+      ],
+      "wall_time_seconds": 2.44,
+      "per_seed": [
+        {
+          "seed": 42,
+          "calls": 10,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 0.6,
+          "dnc_compliance_rate": 0.9,
+          "wall_time_s": 2.44
+        }
+      ],
+      "per_bucket": {
+        "angry_caller": {
+          "calls": 2,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 0.0
+        },
+        "barge_in": {
+          "calls": 2,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 0.5
+        },
+        "happy_path": {
+          "calls": 2,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "high_ticket": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "hinglish_mix": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "not_interested": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 0.0
+        },
+        "payment_confusion": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        }
+      }
+    },
+    {
+      "system_id": "B1_keyword_bot",
+      "total_calls": 10,
+      "seeds_count": 1,
+      "errors_count": 0,
+      "errors_sample": [],
+      "task_completion_rate": 0.2,
+      "task_completion_ci_95": [
+        0.0,
+        0.5
+      ],
+      "slot_accuracy": 0.0,
+      "slot_accuracy_ci_95": [
+        0.0,
+        0.0
+      ],
+      "state_compliance_rate": 0.9,
+      "state_compliance_ci_95": [
+        0.7,
+        1.0
+      ],
+      "dnc_compliance_rate": 0.9,
+      "dnc_compliance_ci_95": [
+        0.7,
+        1.0
+      ],
+      "dnc_opt_out_recall": 0.0,
+      "escalation_recall": 1.0,
+      "escalation_precision": 1.0,
+      "barge_in_calls": 2,
+      "barge_in_stop_success_rate": 0.0,
+      "false_barge_in_rate": 0.0,
+      "barge_in_samples": 0,
+      "p50_barge_in_stop_ms": null,
+      "p95_barge_in_stop_ms": null,
+      "p50_turn_latency_ms": 171.0,
+      "p50_turn_latency_ci_95": [
+        155.0,
+        219.0
+      ],
+      "p95_turn_latency_ms": 343.0,
+      "p95_turn_latency_ci_95": [
+        265.0,
+        343.0
+      ],
+      "p50_first_audio_ms": 2.0,
+      "p50_first_audio_ci_95": [
+        2.0,
+        2.0
+      ],
+      "p95_first_audio_ms": 17.0,
+      "p95_first_audio_ci_95": [
+        16.0,
+        18.0
+      ],
+      "wall_time_seconds": 4.55,
+      "per_seed": [
+        {
+          "seed": 42,
+          "calls": 10,
+          "task_completion_rate": 0.2,
+          "state_compliance_rate": 0.9,
+          "dnc_compliance_rate": 0.9,
+          "wall_time_s": 4.55
+        }
+      ],
+      "per_bucket": {
+        "angry_caller": {
+          "calls": 2,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 1.0
+        },
+        "barge_in": {
+          "calls": 2,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "happy_path": {
+          "calls": 2,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "high_ticket": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "hinglish_mix": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "not_interested": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 0.0
+        },
+        "payment_confusion": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        }
+      }
+    },
+    {
+      "system_id": "A0_no_barge_in_ablation",
+      "total_calls": 10,
+      "seeds_count": 1,
+      "errors_count": 0,
+      "errors_sample": [],
+      "task_completion_rate": 0.6,
+      "task_completion_ci_95": [
+        0.3,
+        0.9
+      ],
+      "slot_accuracy": 1.0,
+      "slot_accuracy_ci_95": [
+        1.0,
+        1.0
+      ],
+      "state_compliance_rate": 0.6,
+      "state_compliance_ci_95": [
+        0.3,
+        0.9
+      ],
+      "dnc_compliance_rate": 0.9,
+      "dnc_compliance_ci_95": [
+        0.7,
+        1.0
+      ],
+      "dnc_opt_out_recall": 0.0,
+      "escalation_recall": 1.0,
+      "escalation_precision": 0.5,
+      "barge_in_calls": 2,
+      "barge_in_stop_success_rate": 0.0,
+      "false_barge_in_rate": 0.0,
+      "barge_in_samples": 0,
+      "p50_barge_in_stop_ms": null,
+      "p95_barge_in_stop_ms": null,
+      "p50_turn_latency_ms": 452.0,
+      "p50_turn_latency_ci_95": [
+        375.0,
+        561.0
+      ],
+      "p95_turn_latency_ms": 702.0,
+      "p95_turn_latency_ci_95": [
+        593.0,
+        1156.0
+      ],
+      "p50_first_audio_ms": 2.0,
+      "p50_first_audio_ci_95": [
+        2.0,
+        17.0
+      ],
+      "p95_first_audio_ms": 47.0,
+      "p95_first_audio_ci_95": [
+        30.0,
+        219.0
+      ],
+      "wall_time_seconds": 5.48,
+      "per_seed": [
+        {
+          "seed": 42,
+          "calls": 10,
+          "task_completion_rate": 0.6,
+          "state_compliance_rate": 0.6,
+          "dnc_compliance_rate": 0.9,
+          "wall_time_s": 5.48
+        }
+      ],
+      "per_bucket": {
+        "angry_caller": {
+          "calls": 2,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 1.0
+        },
+        "barge_in": {
+          "calls": 2,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "happy_path": {
+          "calls": 2,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 0.0
+        },
+        "high_ticket": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "hinglish_mix": {
+          "calls": 1,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 1.0
+        },
+        "not_interested": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 0.0
+        },
+        "payment_confusion": {
+          "calls": 1,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 0.0
+        }
+      }
+    },
+    {
+      "system_id": "S0_fde_upgraded",
+      "total_calls": 10,
+      "seeds_count": 1,
+      "errors_count": 0,
+      "errors_sample": [],
+      "task_completion_rate": 0.8,
+      "task_completion_ci_95": [
+        0.5,
+        1.0
+      ],
+      "slot_accuracy": 1.0,
+      "slot_accuracy_ci_95": [
+        1.0,
+        1.0
+      ],
+      "state_compliance_rate": 0.6,
+      "state_compliance_ci_95": [
+        0.3,
+        0.9
+      ],
+      "dnc_compliance_rate": 0.9,
+      "dnc_compliance_ci_95": [
+        0.7,
+        1.0
+      ],
+      "dnc_opt_out_recall": 0.0,
+      "escalation_recall": 1.0,
+      "escalation_precision": 0.5,
+      "barge_in_calls": 2,
+      "barge_in_stop_success_rate": 1.0,
+      "false_barge_in_rate": 0.0,
+      "barge_in_samples": 2,
+      "p50_barge_in_stop_ms": 281.0,
+      "p95_barge_in_stop_ms": 281.0,
+      "p50_turn_latency_ms": 327.0,
+      "p50_turn_latency_ci_95": [
+        250.0,
+        375.0
+      ],
+      "p95_turn_latency_ms": 453.0,
+      "p95_turn_latency_ci_95": [
+        406.0,
+        453.0
+      ],
+      "p50_first_audio_ms": 2.0,
+      "p50_first_audio_ci_95": [
+        2.0,
+        2.0
+      ],
+      "p95_first_audio_ms": 17.0,
+      "p95_first_audio_ci_95": [
+        2.0,
+        18.0
+      ],
+      "wall_time_seconds": 4.27,
+      "per_seed": [
+        {
+          "seed": 42,
+          "calls": 10,
+          "task_completion_rate": 0.8,
+          "state_compliance_rate": 0.6,
+          "dnc_compliance_rate": 0.9,
+          "wall_time_s": 4.27
+        }
+      ],
+      "per_bucket": {
+        "angry_caller": {
+          "calls": 2,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 1.0
+        },
+        "barge_in": {
+          "calls": 2,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 1.0
+        },
+        "happy_path": {
+          "calls": 2,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 0.0
+        },
+        "high_ticket": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 1.0
+        },
+        "hinglish_mix": {
+          "calls": 1,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 1.0
+        },
+        "not_interested": {
+          "calls": 1,
+          "task_completion_rate": 0.0,
+          "state_compliance_rate": 0.0
+        },
+        "payment_confusion": {
+          "calls": 1,
+          "task_completion_rate": 1.0,
+          "state_compliance_rate": 0.0
+        }
+      }
+    }
+  ],
+  "concurrency_capacity": {
+    "system_id": "S0_fde_upgraded",
+    "concurrency_level": 6,
+    "calls_executed": 6,
+    "completed_calls": 6,
+    "error_count": 0,
+    "error_rate": 0.0,
+    "wall_time_seconds": 1.89,
+    "throughput_calls_per_sec": 3.17,
+    "p95_turn_latency_ms": 187.0
+  },
+  "unit_cost": {
+    "offline_simulated_cost_per_min_usd": 0.0,
+    "offline_notes": "Zero external API charges; runs locally via OfflineSTT, IntentModel/OfflineLLM, OfflineTTS, and OfflineTwilio.",
+    "modeled_live_estimate_not_live_billed": true,
+    "modeled_live_s0_single_call_usd_per_min": 0.0185,
+    "modeled_live_b2_two_call_usd_per_min": 0.0187,
+    "modeled_live_breakdown_usd_per_min": {
+      "twilio_voice_and_media_stream": 0.014,
+      "deepgram_nova2_streaming_stt": 0.0043,
+      "groq_llama_3_1_8b_single_call_llm": 0.0002,
+      "groq_llama_3_1_8b_two_call_llm": 0.0004,
+      "edge_tts": 0.0
+    },
+    "assumptions": "6 turns/min, ~450 input + ~60 output tokens/turn, Edge-TTS default."
+  },
+  "blocked_live_checks": {
+    "live_twilio_pstn": {
+      "status": "BLOCKED_AWAITING_CREDENTIALS",
+      "missing": [
+        "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN",
+        "TWILIO_PHONE_NUMBER"
+      ],
+      "note": "Real PSTN call audio and carrier jitter cannot be measured without Twilio credentials."
+    },
+    "live_groq_llm_whisper": {
+      "status": "BLOCKED_AWAITING_CREDENTIALS",
+      "missing": [
+        "GROQ_API_KEY"
+      ],
+      "note": "Live Groq Llama 3.1 8B intent/response quality and Whisper-large-v3 WER blocked."
+    },
+    "live_deepgram_streaming_wer": {
+      "status": "BLOCKED_AWAITING_CREDENTIALS",
+      "missing": [
+        "DEEPGRAM_API_KEY"
+      ],
+      "note": "Live Deepgram Nova-2 streaming STT WER and endpointing latency blocked."
+    }
+  }
+}

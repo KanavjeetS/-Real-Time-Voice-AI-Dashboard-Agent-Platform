@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "feat/**"]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend Lint, Typecheck, Tests & Evals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run python -m ruff check .
+
+      - name: Ruff format check
+        run: uv run python -m ruff format --check .
+
+      - name: Mypy strict check
+        run: uv run python -m mypy --strict backend simulator tests evals scripts/demo.py
+
+      - name: Run pytest suite
+        run: uv run python -m pytest -q
+
+      - name: Dependency vulnerability audit (pip-audit)
+        run: uv run python -m pip_audit
+
+      - name: Secret scan
+        run: uv run python scripts/secret_scan.py
+
+      - name: Verify README eval tables match saved JSON
+        run: uv run python evals/render_readme.py --check
+
+      - name: Run simulator smoke evaluation
+        run: uv run python evals/run_simulator_eval.py --smoke
+
+  frontend:
+    name: Frontend Typecheck, Lint, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check OpenAPI generated types
+        run: node scripts/sync-openapi.mjs --check
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: ESLint check
+        run: npm run lint
+
+      - name: Run Vitest unit/component tests
+        run: npm test
+
+      - name: Build Next.js production bundle
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: http://localhost:18081
+          NEXT_PUBLIC_WS_URL: ws://localhost:18081
+        run: npm run build
+
+      - name: Frontend production dependency audit
+        run: npm audit --omit=dev
+
+  docker:
+    name: Docker Compose Config & Image Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Compose configuration
+        run: docker compose config -q
+
+      - name: Build Docker Compose images
+        run: docker compose build
