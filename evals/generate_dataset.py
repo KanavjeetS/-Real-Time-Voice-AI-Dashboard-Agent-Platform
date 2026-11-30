@@ -521,7 +521,94 @@ def generate(out_path: Path) -> None:
     print("Intent distribution:", dict(intent_counts))
 
 
+SPLIT_SEED = 20261130
+DEV_OUT = Path(__file__).parent / "data" / "intent_dev_template_split.jsonl"
+TEST_OUT = Path(__file__).parent / "data" / "intent_test_template_split.jsonl"
+MANIFEST = Path(__file__).parent / "data" / "template_split_manifest.json"
+
+
+def _write_jsonl(path: Path, records: list[dict]) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        for rec in records:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _texts(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    return {
+        json.loads(line)["text"]
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+
+
+def generate_template_disjoint(
+    dev_path: Path = DEV_OUT, test_path: Path = TEST_OUT, seed: int = SPLIT_SEED
+) -> dict:
+    """Split the template pools by how the retired held-out set used them.
+
+    test = templates the held-out set never used, so no test sentence was ever shown in
+    any earlier evaluation. dev = the templates the held-out set did use; dev is for
+    tuning only. Each pool has 15 templates per (intent, language) cell.
+    """
+    rng = random.Random(seed)
+    held_out_path = Path(__file__).parent / "data" / "intent_heldout_300.jsonl"
+    held_out = _texts(held_out_path)
+    records: dict[str, list[dict]] = {"dev": [], "test": []}
+    for lang in LANG_CODES:
+        for intent in INTENTS:
+            pool = sorted(set(TEMPLATES[intent][lang]))
+            rng.shuffle(pool)
+            test_pool = [t for t in pool if t not in held_out]
+            dev_pool = [t for t in pool if t in held_out]
+            for name, texts in (("test", test_pool), ("dev", dev_pool)):
+                for k, text in enumerate(texts, start=1):
+                    records[name].append(
+                        {
+                            "id": f"{name}_{lang}_{intent}_{k:02d}",
+                            "text": text,
+                            "language": lang,
+                            "label": intent,
+                        }
+                    )
+    for name in records:
+        rng.shuffle(records[name])
+
+    dev_texts = {r["text"] for r in records["dev"]}
+    test_texts = {r["text"] for r in records["test"]}
+    assert not dev_texts & test_texts, "template-disjoint split violated"
+    assert not test_texts & held_out, "test must never overlap the held-out set"
+
+    manifest = {
+        "seed": seed,
+        "kind": "synthetic; test = templates unused by the held-out set",
+        "heldout_sha256": hashlib.sha256(held_out_path.read_bytes()).hexdigest(),
+        "dev": {
+            "path": dev_path.name,
+            "n": len(records["dev"]),
+            "sha256": _write_jsonl(dev_path, records["dev"]),
+        },
+        "test": {
+            "path": test_path.name,
+            "n": len(records["test"]),
+            "sha256": _write_jsonl(test_path, records["test"]),
+        },
+        "exact_overlap_dev_test": len(dev_texts & test_texts),
+        "exact_overlap_test_heldout": len(test_texts & held_out),
+        "note": "dev for tuning; test touched once per reported result; held-out retired",
+    }
+    MANIFEST.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    return manifest
+
+
 if __name__ == "__main__":
-    generate(OUT)
+    if "--template-split" in sys.argv:
+        generate_template_disjoint()
+    else:
+        generate(OUT)
     print("Done.")
     sys.exit(0)

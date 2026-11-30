@@ -22,6 +22,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 DATA_FILE = ROOT / "evals" / "data" / "intent_heldout_300.jsonl"
+DEV_FILE = ROOT / "evals" / "data" / "intent_dev_template_split.jsonl"
+TEST_FILE = ROOT / "evals" / "data" / "intent_test_template_split.jsonl"
+SPLITS = {"heldout": DATA_FILE, "dev": DEV_FILE, "test": TEST_FILE}
+SPLIT_NOTES = {
+    "heldout": "retired for tuning; diagnostic only; overlaps dev and test by design",
+    "dev": "tuning only",
+    "test": "touched once per reported result",
+}
 RESULTS_DIR = ROOT / "evals" / "results"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -72,20 +80,20 @@ def bootstrap_ci(
 # ── Dataset ───────────────────────────────────────────────────────────────────
 
 
-def load_dataset() -> list[dict]:
-    if not DATA_FILE.exists():
-        print(f"ERROR: Dataset not found at {DATA_FILE}. Run: py -3.12 evals/generate_dataset.py")
+def load_dataset(path: Path = DATA_FILE) -> list[dict]:
+    if not path.exists():
+        print(f"ERROR: Dataset not found at {path}. Run: py -3.12 evals/generate_dataset.py")
         sys.exit(1)
     records = []
-    with open(DATA_FILE, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             if line.strip():
                 records.append(json.loads(line))
     return records
 
 
-def dataset_sha256() -> str:
-    return hashlib.sha256(DATA_FILE.read_bytes()).hexdigest()
+def dataset_sha256(path: Path = DATA_FILE) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
@@ -142,102 +150,122 @@ def blocked_result(name: str, reason: str) -> dict:
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 
+def offline_runner(
+    classify_fn: Callable[[str, str], tuple[str, float]],
+) -> Callable[[str, str], str]:
+    """Run an offline intent function the way the app does (same preprocessing)."""
+
+    def run(text: str, language: str) -> str:
+        cleaned = re.sub(r"^\[Customer interrupted\]\s*", "", text).strip()
+        intent, _conf = classify_fn(cleaned.lower(), cleaned)
+        return intent if intent in INTENTS else "neutral"
+
+    return run
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--all", action="store_true", help="Include Groq-dependent baselines")
-    parser.add_argument("--check", action="store_true", help="Fail if results are stale (CI mode)")
+    parser.add_argument(
+        "--split", choices=sorted(SPLITS), default="heldout", help="Which dataset to evaluate"
+    )
+    parser.add_argument("--check", action="store_true", help="Fail unless the leakage check passes")
     args = parser.parse_args()
 
-    records = load_dataset()
-    sha = dataset_sha256()
-    print(f"Dataset: {len(records)} utterances, SHA-256: {sha[:16]}…")
+    data_path = SPLITS[args.split]
+    records = load_dataset(data_path)
+    sha = dataset_sha256(data_path)
+    print(f"Split: {args.split} ({len(records)} utterances), SHA-256: {sha[:16]}...")
+
+    texts = {r["text"] for r in records}
+    overlaps = {
+        name: len(texts & {r["text"] for r in load_dataset(path)})
+        for name, path in SPLITS.items()
+        if name != args.split and path.exists()
+    }
+    if args.split == "test":
+        leakage_passed = overlaps.get("dev") == 0 and overlaps.get("heldout") == 0
+    elif args.split == "dev":
+        leakage_passed = overlaps.get("test") == 0
+    else:
+        leakage_passed = False  # held-out is retired and overlaps dev and test by design
 
     sys.path.insert(0, str(ROOT))
+    from backend.app.services.providers_offline import OfflineLLM
     from evals.baselines.keyword_rules import classify as keyword_classify
     from evals.baselines.majority import classify as majority_classify
+    from evals.baselines.sys_v0 import classify as sys_v0_classify
 
     results: list[dict] = []
-
-    # B0: Majority class
-    print("Running B0 (majority)…")
+    print("Running B0 (majority)...")
     results.append(evaluate_baseline("B0_majority", majority_classify, records))
-
-    # B1: Keyword rules
-    print("Running B1 (keyword rules)…")
+    print("Running B1 (keyword rules)...")
     results.append(evaluate_baseline("B1_keyword_rules", keyword_classify, records))
-
-    # SYS: the offline intent path the app itself runs (OfflineLLM._classify), same preprocessing
-    from backend.app.services.providers_offline import OfflineLLM
-
-    def system_offline(text: str, language: str) -> str:
-        cleaned = re.sub(r"^\[Customer interrupted\]\s*", "", text).strip()
-        intent, _conf = OfflineLLM._classify(cleaned.lower(), cleaned)
-        return intent if intent in INTENTS else "neutral"
-
-    sys_row = evaluate_baseline("SYS_offline_rules", system_offline, records)
-    confs = sorted(
+    print("Running SYS_v0_frozen (rules before tuning)...")
+    results.append(evaluate_baseline("SYS_v0_frozen", offline_runner(sys_v0_classify), records))
+    print("Running SYS_live (rules as in the app now)...")
+    live = evaluate_baseline("SYS_live", offline_runner(OfflineLLM._classify), records)
+    live["confidence_values_emitted"] = sorted(
         {OfflineLLM._classify(r["text"].strip().lower(), r["text"].strip())[1] for r in records}
     )
-    sys_row["confidence_values_emitted"] = confs
-    results.append(sys_row)
+    results.append(live)
 
-    # B2 / S0 / A0: Groq-dependent (blocked unless --all and key present)
+    # B2 / S0 / A0: Groq-dependent. Not implemented: placeholders only.
     import os
 
     groq_key = os.environ.get("GROQ_API_KEY", "")
     if args.all and groq_key:
         print("GROQ_API_KEY present: Groq baselines would run here (not implemented offline)")
     else:
-        reason = "GROQ_API_KEY not set — awaiting credentials"
+        reason = "GROQ_API_KEY not set; B2, S0 and A0 are not implemented in this script"
         results.append(blocked_result("B2_two_call", reason))
         results.append(blocked_result("S0_single_call", reason))
         results.append(blocked_result("A0_no_objection_ablation", reason))
 
-    # Save
     out = {
         "spec_version": "bilingual-intent-v1",
+        "split": args.split,
+        "split_note": SPLIT_NOTES[args.split],
         "eval_date": datetime.now(UTC).isoformat(),
+        "dataset_file": data_path.name,
         "dataset_sha256": sha,
         "n_total": len(records),
-        "leakage_check": "not performed: this repo has no training split to compare against",
-        "dataset_provenance": (
-            "synthetic: template-generated by evals/generate_dataset.py, seed 20261129"
-        ),
+        "overlap_with_other_splits": overlaps,
+        "leakage_check_passed": leakage_passed,
+        "dataset_provenance": "synthetic: template-generated; see template_split_manifest.json",
         "baselines": results,
     }
 
-    latest = RESULTS_DIR / "intent_eval_latest.json"
-    dated = RESULTS_DIR / f"intent_eval_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}.json"
+    stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+    latest_name = (
+        "intent_eval_latest.json"
+        if args.split == "heldout"
+        else f"intent_eval_{args.split}_latest.json"
+    )
+    latest = RESULTS_DIR / latest_name
+    dated = RESULTS_DIR / f"intent_eval_{args.split}_{stamp}.json"
+    for path in (latest, dated):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=2, ensure_ascii=False)
 
-    with open(latest, "w", encoding="utf-8") as f:
-        json.dump(out, f, indent=2, ensure_ascii=False)
-    with open(dated, "w", encoding="utf-8") as f:
-        json.dump(out, f, indent=2, ensure_ascii=False)
-
-    # Print table
     print("\n" + "=" * 70)
-    print("INTENT EVAL RESULTS (bilingual-intent-v1)")
+    print(f"INTENT EVAL RESULTS ({args.split}, n={len(records)})")
     print("=" * 70)
-    header = f"{'System':<35} {'Macro-F1':>10} {'95% CI':>18} {'Blocked':>8}"
-    print(header)
+    print(f"{'System':<35} {'Macro-F1':>10} {'95% CI':>18} {'Blocked':>8}")
     print("-" * 70)
     for r in results:
         if r["blocked"]:
-            row = f"{r['name']:<35} {'BLOCKED':>10} {'—':>18} {'YES':>8}"
+            print(f"{r['name']:<35} {'BLOCKED':>10} {'-':>18} {'YES':>8}")
         else:
             ci = f"[{r['ci_95_lo']:.4f},{r['ci_95_hi']:.4f}]"
-            row = f"{r['name']:<35} {r['macro_f1']:>10.4f} {ci:>18} {'No':>8}"
-        print(row)
+            print(f"{r['name']:<35} {r['macro_f1']:>10.4f} {ci:>18} {'No':>8}")
     print("=" * 70)
+    print(f"Leakage check passed: {leakage_passed}  (overlaps: {overlaps})")
     print(f"\nResults saved to: {latest}")
 
     if args.check:
-        # In CI mode, verify results exist and leakage check passed
-        if not latest.exists():
-            print("CI CHECK FAILED: results file missing")
-            sys.exit(1)
-        if not out.get("leakage_check_passed"):
-            print("CI CHECK FAILED: leakage_check_passed is False")
+        if not leakage_passed:
+            print("CI CHECK FAILED: leakage check did not pass for this split")
             sys.exit(1)
         print("CI CHECK PASSED")
 

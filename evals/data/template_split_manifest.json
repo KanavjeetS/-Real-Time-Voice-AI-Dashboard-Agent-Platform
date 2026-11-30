@@ -1,0 +1,18 @@
+{
+  "seed": 20261130,
+  "kind": "synthetic; test = templates unused by the held-out set",
+  "heldout_sha256": "2d44304973d6edb95c8f5add10df19151bdc2f145c8adb4d61de3bd6d6a48624",
+  "dev": {
+    "path": "intent_dev_template_split.jsonl",
+    "n": 289,
+    "sha256": "35a923c6199783ac18d9c7e224afd4077cdd303b358e725b496ff47bad2604e5"
+  },
+  "test": {
+    "path": "intent_test_template_split.jsonl",
+    "n": 71,
+    "sha256": "21948814d22455913f0cdb114cd99e99ebf0ff0cf144b6c0d80f52c1f932c7b8"
+  },
+  "exact_overlap_dev_test": 0,
+  "exact_overlap_test_heldout": 0,
+  "note": "dev for tuning; test touched once per reported result; held-out retired"
+}
