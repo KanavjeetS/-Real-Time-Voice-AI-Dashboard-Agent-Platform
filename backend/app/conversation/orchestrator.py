@@ -379,22 +379,24 @@ class ConversationOrchestrator:
         event: str | None = None
         lower = text.lower()
         extracted_amount = cls.extract_loan_amount(text)
+        # The amount the customer was last asked to accept, or has already accepted.
+        reference = memory.loan_amount_pending_confirm or (
+            memory.loan_amount if memory.loan_amount_confirmed else None
+        )
 
-        if memory.loan_amount_pending_confirm:
+        if extracted_amount and extracted_amount != reference:
+            # A new amount is always staged for confirmation. It never confirms the old one.
+            memory.loan_amount_pending_confirm = extracted_amount
+            event = "staged"
+        elif memory.loan_amount_pending_confirm:
             if cls._is_affirmative(text):
                 memory.loan_amount = memory.loan_amount_pending_confirm
                 memory.loan_amount_confirmed = True
                 memory.loan_amount_pending_confirm = None
                 event = "confirmed"
             elif cls._is_negative(text):
-                memory.loan_amount_pending_confirm = extracted_amount
-                event = "staged" if extracted_amount else "rejected"
-            elif extracted_amount and extracted_amount != memory.loan_amount_pending_confirm:
-                memory.loan_amount_pending_confirm = extracted_amount
-                event = "staged"
-        elif extracted_amount and not memory.loan_amount_confirmed:
-            memory.loan_amount_pending_confirm = extracted_amount
-            event = "staged"
+                memory.loan_amount_pending_confirm = None
+                event = "rejected"
 
         if any(
             k in lower for k in ("call me", "callback", "call back", "tomorrow", "later")
