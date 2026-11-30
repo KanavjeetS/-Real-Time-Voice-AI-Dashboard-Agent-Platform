@@ -446,6 +446,11 @@ otlp = [
     { name = "opentelemetry-exporter-otlp-proto-http" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "scikit-learn" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20.0,<1.0.0" },
@@ -484,6 +489,9 @@ requires-dist = [
     { name = "websockets", specifier = ">=14.1,<16.0" },
 ]
 provides-extras = ["local-models", "otlp", "dev"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "scikit-learn", specifier = ">=1.9.1" }]
 
 [[package]]
 name = "boolean-py"
