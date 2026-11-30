@@ -1,0 +1,53 @@
+{
+  "spec_version": "bilingual-intent-v1",
+  "split": "test2",
+  "split_note": "pre-registered 2026-11-30; decides the two known defects; touched once",
+  "eval_date": "2026-11-30T05:13:48.762627+00:00",
+  "dataset_file": "intent_test2_en.jsonl",
+  "dataset_sha256": "720802181ccf037f230630280bfac1702c8ee4e034197f570acb729d11df917d",
+  "n_total": 79,
+  "baselines": [
+    {
+      "name": "B0_majority",
+      "n": 79,
+      "macro_f1": 0.0421,
+      "ci_95_lo": 0.0256,
+      "ci_95_hi": 0.0583,
+      "per_language": {
+        "en": {
+          "n": 79,
+          "macro_f1": 0.0421
+        }
+      },
+      "blocked": false
+    },
+    {
+      "name": "V1_keyword_pre_fix",
+      "n": 79,
+      "macro_f1": 0.3695,
+      "ci_95_lo": 0.2351,
+      "ci_95_hi": 0.4731,
+      "per_language": {
+        "en": {
+          "n": 79,
+          "macro_f1": 0.3695
+        }
+      },
+      "blocked": false
+    },
+    {
+      "name": "FIXED_keyword",
+      "n": 79,
+      "macro_f1": 0.556,
+      "ci_95_lo": 0.43,
+      "ci_95_hi": 0.653,
+      "per_language": {
+        "en": {
+          "n": 79,
+          "macro_f1": 0.556
+        }
+      },
+      "blocked": false
+    }
+  ]
+}
