@@ -15,8 +15,10 @@ import math
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 _DATA_FILE = Path(__file__).resolve().parent / "data" / "intent_logreg.json"
 _TOKEN_RE = re.compile(r"(?u)\b\w\w+\b")
@@ -53,12 +55,12 @@ def _word_ngrams(text: str, n_min: int, n_max: int) -> list[str]:
 class IntentModel:
     """Scores one text. Returns the label and the softmax probability of that label."""
 
-    def __init__(self, payload: dict) -> None:
+    def __init__(self, payload: dict[str, Any]) -> None:
         if payload.get("format") != "intent-logreg-v1":
             raise ValueError("unsupported intent model format")
         self.classes: list[str] = payload["classes"]
-        self._char = payload["features"][0]
-        self._word = payload["features"][1]
+        self._char: dict[str, Any] = payload["features"][0]
+        self._word: dict[str, Any] = payload["features"][1]
         if self._char["analyzer"] != "char_wb" or self._word["analyzer"] != "word":
             raise ValueError("unexpected feature layout")
         self._char_size = len(self._char["vocabulary"])
@@ -72,7 +74,13 @@ class IntentModel:
         if self._coef.shape != (len(self.classes), width):
             raise ValueError("coefficient shape does not match the feature layout")
 
-    def _block(self, grams: list[str], spec: dict, offset: int, vector: np.ndarray) -> None:
+    def _block(
+        self,
+        grams: list[str],
+        spec: dict[str, Any],
+        offset: int,
+        vector: NDArray[np.float64],
+    ) -> None:
         counts: dict[int, int] = {}
         vocabulary = spec["vocabulary"]
         for gram in grams:
@@ -87,7 +95,7 @@ class IntentModel:
         for idx, value in block.items():
             vector[offset + idx] = value / norm
 
-    def features(self, text: str) -> np.ndarray:
+    def features(self, text: str) -> NDArray[np.float64]:
         lower = text.lower()
         vector = np.zeros(self._coef.shape[1], dtype=np.float64)
         char_grams = _char_wb_ngrams(lower, *self._char["ngram_range"])
@@ -96,11 +104,13 @@ class IntentModel:
         self._block(word_grams, self._word, self._char_size, vector)
         return vector
 
-    def predict_proba(self, text: str) -> np.ndarray:
-        scores = (self._coef @ self.features(text) + self._intercept) / self.temperature
+    def predict_proba(self, text: str) -> NDArray[np.float64]:
+        scores: NDArray[np.float64] = (
+            self._coef @ self.features(text) + self._intercept
+        ) / self.temperature
         scores -= scores.max()
-        exp = np.exp(scores)
-        return exp / exp.sum()
+        exp: NDArray[np.float64] = np.exp(scores)
+        return np.asarray(exp / exp.sum(), dtype=np.float64)
 
     def classify_with_confidence(self, text: str) -> tuple[str, float]:
         proba = self.predict_proba(text)

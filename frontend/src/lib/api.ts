@@ -23,6 +23,9 @@ import type {
 export const DEFAULT_API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:18081";
 
+export const DEFAULT_WS_BASE_URL =
+  process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:18081";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: unknown;

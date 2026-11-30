@@ -6,12 +6,15 @@ confidence is uncalibrated, and offline high-value escalation is a known open de
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from pathlib import Path
+from typing import Any, Protocol, cast
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from app.conversation.escalation import EscalationPolicy
 from app.services.intent_model import IntentModel, classify_with_confidence, default_model
@@ -42,16 +45,21 @@ def _dev_texts() -> list[str]:
     return [json.loads(line)["text"] for line in lines if line.strip()]
 
 
+class _SklearnPipeline(Protocol):
+    def decision_function(self, texts: list[str]) -> NDArray[np.float64]: ...
+    def predict(self, texts: list[str]) -> list[str]: ...
+
+
 @pytest.fixture(scope="module")
-def sklearn_pipeline():
+def sklearn_pipeline() -> _SklearnPipeline:
     sys.path.insert(0, str(ROOT / "evals" / "baselines"))
-    import learned_logreg as ll
+    ll: Any = importlib.import_module("learned_logreg")
 
     records = ll.load_records(ll.DEV_FILE)
-    return ll.train(records)
+    return cast(_SklearnPipeline, ll.train(records))
 
 
-def test_port_matches_the_sklearn_pipeline(sklearn_pipeline) -> None:
+def test_port_matches_the_sklearn_pipeline(sklearn_pipeline: _SklearnPipeline) -> None:
     texts = _dev_texts() + PROBES
     port = IntentModel(json.loads(PAYLOAD_FILE.read_text(encoding="utf-8")))
     scores = sklearn_pipeline.decision_function(texts) / port.temperature

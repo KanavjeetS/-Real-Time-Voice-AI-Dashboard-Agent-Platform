@@ -472,7 +472,7 @@ export function AgentsPanel({
                   type="text"
                   value={form.escalation_number}
                   onChange={(e) => setForm({ ...form, escalation_number: e.target.value })}
-                  placeholder="+919000000099"
+                  placeholder="+15550100199"
                   className="glass-input py-2 text-sm"
                 />
               </div>

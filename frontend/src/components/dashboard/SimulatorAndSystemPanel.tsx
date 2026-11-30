@@ -1,14 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Cpu, Database, Loader2, Phone, Play, ShieldCheck } from "lucide-react";
-import type { AuthUser, HealthInfo, ReadyzInfo, SimulatorResult } from "@/lib/types";
+import { Cpu, Database, Loader2, Phone, Play, Radio, ShieldCheck } from "lucide-react";
+import { DEFAULT_WS_BASE_URL } from "@/lib/api";
+import type {
+  AuthUser,
+  DashboardStats,
+  HealthInfo,
+  ReadyzInfo,
+  SimulatorResult,
+} from "@/lib/types";
 import { hasRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface SimulatorAndSystemPanelProps {
   healthInfo: HealthInfo | null;
   readyzInfo: ReadyzInfo | null;
+  stats?: DashboardStats | null;
+  wsUrl?: string;
   user: AuthUser | null;
   onRunDiagnostics: () => Promise<Record<string, unknown>>;
   onRunSimulator: (payload: {
@@ -21,6 +30,8 @@ interface SimulatorAndSystemPanelProps {
 export function SimulatorAndSystemPanel({
   healthInfo,
   readyzInfo,
+  stats = null,
+  wsUrl,
   user,
   onRunDiagnostics,
   onRunSimulator,
@@ -40,6 +51,9 @@ export function SimulatorAndSystemPanel({
   const ttsLabel = healthInfo?.tts_provider
     ? `${healthInfo.tts_provider.toUpperCase()} TTS`
     : "Edge TTS";
+  const wsStreamEndpoint = `${(wsUrl ?? DEFAULT_WS_BASE_URL).replace(/\/+$/, "")}/api/v1/ws/twilio`;
+  const activeCalls = stats?.active_calls ?? 0;
+  const liveLatency = stats?.latency;
 
   const handleDiagnostics = async () => {
     setDiagLoading(true);
@@ -182,37 +196,51 @@ export function SimulatorAndSystemPanel({
           )}
 
           {simResult && (
-            <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-4 sm:grid-cols-4">
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <p className="text-xs text-zinc-300">Task Completion</p>
-                <p className="mt-1 font-mono text-lg font-bold text-emerald-300">
-                  {Math.round(simResult.task_completion_rate * 100)}%
-                </p>
-                <p className="text-xs text-zinc-300">
-                  {simResult.completed_calls}/{simResult.total_calls} calls
-                </p>
+            <div className="space-y-3 border-t border-white/10 pt-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs text-zinc-300">Task Completion</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-emerald-300">
+                    {Math.round(simResult.task_completion_rate * 100)}%
+                  </p>
+                  <p className="text-xs text-zinc-300">
+                    {simResult.completed_calls}/{simResult.total_calls} calls
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs text-zinc-300">Barge-in Stop P50</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-indigo-200">
+                    {simResult.p50_barge_in_stop_ms}ms
+                  </p>
+                  <p className="text-xs text-zinc-300">Events: {simResult.barge_in_count}</p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs text-zinc-300">Barge-in Stop P95</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-indigo-200">
+                    {simResult.p95_barge_in_stop_ms}ms
+                  </p>
+                  <p className="text-xs text-zinc-300">Target &le; 300ms</p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs text-zinc-300">Turn Latency P95</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-white">
+                    {simResult.p95_total_ms}ms
+                  </p>
+                  <p className="text-xs text-zinc-300">Wall: {simResult.wall_time_seconds}s</p>
+                </div>
               </div>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <p className="text-xs text-zinc-300">Barge-in Stop P50</p>
-                <p className="mt-1 font-mono text-lg font-bold text-indigo-200">
-                  {simResult.p50_barge_in_stop_ms}ms
-                </p>
-                <p className="text-xs text-zinc-300">Events: {simResult.barge_in_count}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 font-mono text-xs text-zinc-200">
+                <span>STT avg: {simResult.avg_stt_ms}ms</span>
+                <span>LLM avg: {simResult.avg_llm_ms}ms</span>
+                <span>TTS avg: {simResult.avg_tts_ms}ms</span>
+                <span>Playback avg: {simResult.avg_playback_ms}ms</span>
+                <span>Total P50: {simResult.p50_total_ms}ms</span>
               </div>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <p className="text-xs text-zinc-300">Barge-in Stop P95</p>
-                <p className="mt-1 font-mono text-lg font-bold text-indigo-200">
-                  {simResult.p95_barge_in_stop_ms}ms
+              {simResult.errors.length > 0 && (
+                <p role="alert" className="text-xs text-rose-300">
+                  Simulator warnings: {simResult.errors.join("; ")}
                 </p>
-                <p className="text-xs text-zinc-300">Target &le; 300ms</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <p className="text-xs text-zinc-300">Turn Latency P95</p>
-                <p className="mt-1 font-mono text-lg font-bold text-white">
-                  {simResult.p95_total_ms}ms
-                </p>
-                <p className="text-xs text-zinc-300">Wall: {simResult.wall_time_seconds}s</p>
-              </div>
+              )}
             </div>
           )}
         </section>
@@ -266,7 +294,8 @@ export function SimulatorAndSystemPanel({
               <div className="space-y-1">
                 <p className="text-sm font-bold text-white">Readiness &amp; Circuit Breakers</p>
                 <p className="text-xs text-zinc-200">
-                  Readiness: {readyzInfo?.status || "unknown"} · LLM breaker:{" "}
+                  Readiness: {readyzInfo?.status || "unknown"} · DB:{" "}
+                  {readyzInfo?.checks?.database_ok === false ? "degraded" : "ok"} · LLM breaker:{" "}
                   {readyzInfo?.checks?.llm_circuit_breaker || "closed"} · STT breaker:{" "}
                   {readyzInfo?.checks?.stt_circuit_breaker || "closed"}
                 </p>
@@ -278,6 +307,36 @@ export function SimulatorAndSystemPanel({
                 )}
               >
                 {readyzInfo?.status === "ready" ? "Ready" : "Check"}
+              </span>
+            </div>
+
+            <div className="flex items-start gap-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-4">
+              <Radio className="mt-1 h-5 w-5 text-emerald-300" aria-hidden="true" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-sm font-bold text-white">WebSocket &amp; Live Telemetry</p>
+                <p className="truncate font-mono text-xs text-zinc-200">{wsStreamEndpoint}</p>
+                <p className="text-xs text-zinc-200">
+                  Active streams: {activeCalls} · Latency samples: {liveLatency?.sample_count ?? 0}
+                  {liveLatency && liveLatency.sample_count > 0
+                    ? ` · P50 ${Math.round(liveLatency.p50_total_ms ?? 0)}ms / P95 ${Math.round(
+                        liveLatency.p95_total_ms
+                      )}ms (STT ${Math.round(liveLatency.avg_stt_ms)}ms · LLM ${Math.round(
+                        liveLatency.avg_llm_ms
+                      )}ms · TTS ${Math.round(liveLatency.avg_tts_ms)}ms)`
+                    : " · Polling every 15s"}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  "ml-auto shrink-0 text-xs font-bold uppercase",
+                  activeCalls > 0
+                    ? "text-emerald-300"
+                    : healthInfo?.status === "ok"
+                      ? "text-indigo-200"
+                      : "text-zinc-300"
+                )}
+              >
+                {activeCalls > 0 ? "Streaming" : healthInfo?.status === "ok" ? "Standby" : "Offline"}
               </span>
             </div>
           </div>

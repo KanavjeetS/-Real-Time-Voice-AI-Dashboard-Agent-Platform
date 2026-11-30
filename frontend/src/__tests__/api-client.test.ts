@@ -11,7 +11,7 @@ function makeJsonResponse(body: unknown, status = 200): Response {
 describe("VoiceApiClient", () => {
   it("injects Bearer authorization header when token is set", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-      makeJsonResponse({ entries: [{ id: "1", phone: "+919000000000" }] })
+      makeJsonResponse({ entries: [{ id: "1", phone: "+15550100100" }] })
     );
     const client = new VoiceApiClient({
       baseUrl: "http://localhost:18081",
@@ -66,10 +66,10 @@ describe("VoiceApiClient", () => {
   it("handles DNC, simulator, and call initiation endpoints", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(makeJsonResponse({ phone: "+919000000000", registered: true }, 201))
-      .mockResolvedValueOnce(makeJsonResponse({ removed: true, phone: "+919000000000" }))
+      .mockResolvedValueOnce(makeJsonResponse({ phone: "+15550100100", registered: true }, 201))
+      .mockResolvedValueOnce(makeJsonResponse({ removed: true, phone: "+15550100100" }))
       .mockResolvedValueOnce(
-        makeJsonResponse({ call_sid: "OFF-1", status: "queued", to: "+919000000000" })
+        makeJsonResponse({ call_sid: "OFF-1", status: "queued", to: "+15550100100" })
       )
       .mockResolvedValueOnce(
         makeJsonResponse({
@@ -95,13 +95,13 @@ describe("VoiceApiClient", () => {
       fetchImpl: fetchMock,
     });
 
-    const added = await client.addDnc({ phone_number: "+919000000000", reason: "opt_out" });
+    const added = await client.addDnc({ phone_number: "+15550100100", reason: "opt_out" });
     expect(added.registered).toBe(true);
 
-    const removed = await client.removeDnc("+919000000000");
+    const removed = await client.removeDnc("+15550100100");
     expect(removed.removed).toBe(true);
 
-    const call = await client.initiateCall({ phone_number: "+919000000000" });
+    const call = await client.initiateCall({ phone_number: "+15550100100" });
     expect(call.call_sid).toBe("OFF-1");
 
     const sim = await client.runSimulator({ calls: 5, concurrency: 2, seed: 42 });

@@ -452,6 +452,7 @@ export default function Dashboard() {
             <SimulatorAndSystemPanel
               healthInfo={healthInfo}
               readyzInfo={readyzInfo}
+              stats={stats}
               user={user}
               onRunDiagnostics={() => apiClient.runDiagnostics(healthInfo?.env)}
               onRunSimulator={handleRunSimulator}

@@ -78,7 +78,7 @@ export function DialAndDncPanel({
       setCallResult({
         success: false,
         message:
-          "Invalid E.164 number. Use e.g. +919000000000 for India or +15550100100 for US.",
+          "Invalid E.164 number. Use e.g. +15550100100 (test) or +91XXXXXXXXXX (India).",
       });
       return;
     }
@@ -117,7 +117,7 @@ export function DialAndDncPanel({
     if (!normalized) {
       setDncFeedback({
         success: false,
-        message: "Enter a valid phone number (e.g. +919000000000 or +15550100100).",
+        message: "Enter a valid phone number (e.g. +15550100100 or +91XXXXXXXXXX).",
       });
       return;
     }
@@ -183,7 +183,7 @@ export function DialAndDncPanel({
               <p className="leading-relaxed text-amber-100/90">
                 All outbound calls announce bilingual recording consent (EN/HI), enforce the
                 Do-Not-Call (DNC) registry, and respect Indian TRAI calling hours (09:00–21:00 IST
-                when enabled). Use synthetic numbers such as +919000000000 or +15550100100 for
+                when enabled). Use reserved test numbers such as +15550100100 or +15550100199 for
                 offline testing.
               </p>
             </div>

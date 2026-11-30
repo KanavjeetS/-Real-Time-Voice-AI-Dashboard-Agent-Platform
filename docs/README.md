@@ -1,31 +1,25 @@
 # Documentation
 
-Technical documentation for **AI Calling Agent**.
+Technical documentation for **Bilingual Voice Agent**.
 
-## Architecture & design
+## Architecture, Operations & Deployment
 
 | Document | Description |
-|----------|-------------|
-| **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Full technical architecture — context diagrams, 4-layer model, call lifecycle, data model, APIs, security |
-| **[LATENCY.md](./LATENCY.md)** | Performance SLOs, metrics, optimization strategies |
-| **[DEPLOYMENT.md](./DEPLOYMENT.md)** | Docker Compose, local dev, production checklist |
-| **[VERCEL_DEPLOY.md](./VERCEL_DEPLOY.md)** | Vercel dashboard + Railway API deployment |
+|---|---|
+| **[design.md](./design.md)** | 1–2 page FDE design doc — goals, alternatives, security/RBAC, voice pipeline, risks |
+| **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Technical architecture — context diagrams, 4-layer model, call lifecycle, data model |
+| **[runbook.md](./runbook.md)** | Incident response runbook — "Calls Failing", "Latency High", Deepgram watchdog, barge-in, circuit breakers, PromQL |
+| **[DEPLOYMENT.md](./DEPLOYMENT.md)** | Zero-key Docker Compose (`18081`/`13000`), CLI demo, Alembic migrations, RBAC env vars |
+| **[VERCEL_DEPLOY.md](./VERCEL_DEPLOY.md)** | Split deployment — Vercel dashboard + Railway/Render WebSocket API |
+| **[LATENCY.md](./LATENCY.md)** | Performance SLOs, metrics, and optimization strategies |
+| **[audit.md](./audit.md)** | Phase 1 technical audit findings and security/reliability remediations |
+| **[adr/](./adr/)** | Architecture Decision Records (`0001`–`0006`) |
 
-## Quick links
+## Quick Links
 
 - Repository root: [../README.md](../README.md)
+- Security policy: [../SECURITY.md](../SECURITY.md)
 - Database DDL: [../scripts/init_db.sql](../scripts/init_db.sql)
+- Alembic migrations: [../alembic/](../alembic/)
 - Environment template: [../.env.example](../.env.example)
-
-## Diagram index (in ARCHITECTURE.md)
-
-All diagrams use **Mermaid** (renders on GitHub):
-
-1. System context — actors and external services  
-2. Deployment topology — Vercel, Railway, Supabase, Redis, Twilio  
-3. Four-layer logical architecture  
-4. Outbound call sequence diagram  
-5. Real-time voice pipeline flow  
-6. Dialogue state machine  
-7. Entity-relationship model  
-8. Background job queue flow  
+- OpenAPI contract: [./openapi.json](./openapi.json)

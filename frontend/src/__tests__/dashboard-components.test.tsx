@@ -47,7 +47,7 @@ const SAMPLE_AGENT: AgentProfile = {
   voice_english: "en-IN-NeerjaNeural",
   voice_hindi: "hi-IN-SwaraNeural",
   language_mode: "auto",
-  escalation_number: "+919000000099",
+  escalation_number: "+15550100199",
 };
 
 describe("TabBar keyboard and ARIA semantics", () => {
@@ -136,7 +136,7 @@ describe("DialAndDncPanel", () => {
     const onInitiateCall = vi.fn().mockResolvedValue({
       call_sid: "OFF-CALL-1",
       status: "queued",
-      to: "+919000000000",
+      to: "+15550100100",
       mode: "offline",
     });
     const onAddDnc = vi.fn().mockResolvedValue(undefined);
@@ -149,7 +149,7 @@ describe("DialAndDncPanel", () => {
         onSelectAgent={vi.fn()}
         user={OPERATOR_USER}
         activeCallsCount={0}
-        dncEntries={[{ id: "d1", phone: "+919111111111", reason: "caller_opt_out" }]}
+        dncEntries={[{ id: "d1", phone: "+15550100111", reason: "caller_opt_out" }]}
         dncLoading={false}
         onInitiateCall={onInitiateCall}
         onAddDnc={onAddDnc}
@@ -159,13 +159,13 @@ describe("DialAndDncPanel", () => {
     );
 
     fireEvent.change(screen.getByLabelText("Phone Number"), {
-      target: { value: "+919000000000" },
+      target: { value: "+15550100100" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Call Now" }));
 
     await waitFor(() => {
       expect(onInitiateCall).toHaveBeenCalledWith({
-        phone_number: "+919000000000",
+        phone_number: "+15550100100",
         agent_id: SAMPLE_AGENT.id,
         lead_name: undefined,
       });
@@ -182,9 +182,9 @@ describe("DialAndDncPanel", () => {
       });
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove +919111111111 from DNC list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove +15550100111 from DNC list" }));
     await waitFor(() => {
-      expect(onRemoveDnc).toHaveBeenCalledWith("+919111111111");
+      expect(onRemoveDnc).toHaveBeenCalledWith("+15550100111");
     });
   });
 });
@@ -193,7 +193,7 @@ describe("CallsTable & TranscriptModal", () => {
   const sampleCall: CallRecord = {
     id: "call-1",
     call_sid: "CA-SIM-1",
-    phone: "+919000000000",
+    phone: "+15550100100",
     status: "completed",
     intent: "interested",
     loan_amount: "5 lakh",
@@ -226,13 +226,13 @@ describe("CallsTable & TranscriptModal", () => {
     const row = container.querySelector("tbody tr");
     expect(row?.className).not.toContain("cursor-pointer");
 
-    const audio = screen.getByLabelText("Call recording for +919000000000");
+    const audio = screen.getByLabelText("Call recording for +15550100100");
     expect(audio).toHaveAttribute(
       "src",
       expect.stringContaining("/api/v1/recordings/call-1?expires=1999999999&sig=0123456789abcdef")
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "View transcript for +919000000000" }));
+    fireEvent.click(screen.getByRole("button", { name: "View transcript for +15550100100" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toBeInTheDocument();
     expect(screen.getByText("Loan Amount: 5 lakh")).toBeInTheDocument();
@@ -307,6 +307,24 @@ describe("AgentsPanel & SimulatorAndSystemPanel", () => {
           stt_provider: "offline",
         }}
         readyzInfo={{ status: "ready" }}
+        stats={{
+          total_calls_today: 5,
+          avg_duration_seconds: 18,
+          intent_breakdown: { interested: 5 },
+          recent_calls: [],
+          active_calls: 1,
+          latency: {
+            sample_count: 10,
+            avg_stt_ms: 8,
+            avg_llm_ms: 3,
+            avg_tts_ms: 4,
+            avg_playback_ms: 60,
+            avg_total_ms: 75,
+            p50_total_ms: 70,
+            p95_total_ms: 140,
+            recent: [],
+          },
+        }}
         user={OPERATOR_USER}
         onRunDiagnostics={vi.fn()}
         onRunSimulator={onRunSimulator}
@@ -316,6 +334,9 @@ describe("AgentsPanel & SimulatorAndSystemPanel", () => {
     expect(container.textContent).not.toMatch(/kokoro/i);
     expect(container.textContent).not.toMatch(/railway/i);
     expect(container.textContent).toContain("EDGE TTS");
+    expect(screen.getByText(/\/api\/v1\/ws\/twilio/)).toBeInTheDocument();
+    expect(screen.getByText("Streaming")).toBeInTheDocument();
+    expect(screen.getByText(/Active streams: 1/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Run Simulator" }));
     await waitFor(() => {
@@ -323,5 +344,7 @@ describe("AgentsPanel & SimulatorAndSystemPanel", () => {
     });
     expect(await screen.findByText("100%")).toBeInTheDocument();
     expect(screen.getByText("72ms")).toBeInTheDocument();
+    expect(screen.getByText("STT avg: 5ms")).toBeInTheDocument();
+    expect(screen.getByText("Total P50: 120ms")).toBeInTheDocument();
   });
 });
