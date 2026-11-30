@@ -1,0 +1,115 @@
+{
+  "split": "test6",
+  "split_note": "pre-registered 2026-11-30; refit uses dev out-of-fold, test4 and test5; touched once",
+  "eval_date": "2026-11-30T06:11:50.960015+00:00",
+  "test_sha256": "e8f2ba7af33dba8068d55abe372e91310ca67d9623717b8e209ebdeec91b7c1e",
+  "model_sha256": "dbb3a8e4b881cbea9a90324732ec65baaa7d11c7cd2425020b5f36558a65b8be",
+  "temperatures": {
+    "raw": 1.0,
+    "prior": 0.33598182862837817,
+    "refit": 0.2858514179684474
+  },
+  "n": 80,
+  "labels_unchanged": true,
+  "macro_f1": 0.6824,
+  "ece": {
+    "raw": 0.4069,
+    "prior": 0.1163,
+    "refit": 0.1256
+  },
+  "ece_paired_refit_minus_prior": {
+    "difference_after_minus_before": 0.0093,
+    "ci_95_lo": -0.0581,
+    "ci_95_hi": 0.0791
+  },
+  "log_loss": {
+    "raw": 1.4634,
+    "prior": 0.9892,
+    "refit": 0.9695
+  },
+  "brier": {
+    "raw": 0.6621,
+    "prior": 0.4659,
+    "refit": 0.4601
+  },
+  "escalation_gate": {
+    "prior": {
+      "items_at_or_above_gate": 25,
+      "precision_at_gate": 0.88,
+      "high_ticket_predicted": 11,
+      "high_ticket_predicted_at_gate": 6,
+      "high_ticket_precision_at_gate": 1.0
+    },
+    "refit": {
+      "items_at_or_above_gate": 34,
+      "precision_at_gate": 0.8235,
+      "high_ticket_predicted": 11,
+      "high_ticket_predicted_at_gate": 8,
+      "high_ticket_precision_at_gate": 0.875
+    }
+  },
+  "reliability_refit": [
+    {
+      "bin": "(0.0, 0.1]",
+      "n": 0,
+      "mean_confidence": null,
+      "accuracy": null
+    },
+    {
+      "bin": "(0.1, 0.2]",
+      "n": 0,
+      "mean_confidence": null,
+      "accuracy": null
+    },
+    {
+      "bin": "(0.2, 0.3]",
+      "n": 3,
+      "mean_confidence": 0.2873,
+      "accuracy": 0.6667
+    },
+    {
+      "bin": "(0.3, 0.4]",
+      "n": 14,
+      "mean_confidence": 0.3539,
+      "accuracy": 0.3571
+    },
+    {
+      "bin": "(0.4, 0.5]",
+      "n": 7,
+      "mean_confidence": 0.4663,
+      "accuracy": 0.4286
+    },
+    {
+      "bin": "(0.5, 0.6]",
+      "n": 9,
+      "mean_confidence": 0.5388,
+      "accuracy": 1.0
+    },
+    {
+      "bin": "(0.6, 0.7]",
+      "n": 4,
+      "mean_confidence": 0.6451,
+      "accuracy": 0.75
+    },
+    {
+      "bin": "(0.7, 0.8]",
+      "n": 15,
+      "mean_confidence": 0.7424,
+      "accuracy": 0.5333
+    },
+    {
+      "bin": "(0.8, 0.9]",
+      "n": 7,
+      "mean_confidence": 0.8448,
+      "accuracy": 0.8571
+    },
+    {
+      "bin": "(0.9, 1.0]",
+      "n": 21,
+      "mean_confidence": 0.9432,
+      "accuracy": 0.9048
+    }
+  ],
+  "decision_rule": "adopt refit if ECE(refit) - ECE(prior) <= 0.02",
+  "decision": "adopt refit"
+}
