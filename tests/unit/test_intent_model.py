@@ -86,13 +86,7 @@ def test_do_not_call_is_handled_before_classification() -> None:
     assert result["intent"] == "not_interested"
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason=(
-        "After calibration the gate is reached on this probe. Whether the gate is trustworthy "
-        "is decided by the test5 measurement."
-    ),
-)
+# Measured on test5 (evals/results): at the gate, 25 of 25 items were correct.
 def test_offline_high_value_reaches_the_escalation_gate() -> None:
     _label, confidence = classify_with_confidence("I need a loan of fifty lakhs for my business")
     assert confidence >= EscalationPolicy.HIGH_CONFIDENCE
