@@ -1,0 +1,80 @@
+{"id": "test5_001", "text": "Okay, that deal seems good, I'd like the loan", "language": "en", "label": "interested"}
+{"id": "test5_002", "text": "I could take a loan, what do I need to submit", "language": "en", "label": "interested"}
+{"id": "test5_003", "text": "Let's get the loan started, I am interested", "language": "en", "label": "interested"}
+{"id": "test5_004", "text": "Please register me for the personal loan scheme", "language": "en", "label": "interested"}
+{"id": "test5_005", "text": "I'm willing to hear the offer for a loan", "language": "en", "label": "interested"}
+{"id": "test5_006", "text": "Go ahead and set up the loan for me", "language": "en", "label": "interested"}
+{"id": "test5_007", "text": "I might go for the loan, tell me the steps", "language": "en", "label": "interested"}
+{"id": "test5_008", "text": "I am keen on a small loan for my shop", "language": "en", "label": "interested"}
+{"id": "test5_009", "text": "Yes, please process the loan application", "language": "en", "label": "interested"}
+{"id": "test5_010", "text": "The loan sounds useful, I'll take it", "language": "en", "label": "interested"}
+{"id": "test5_011", "text": "I can't make sense of the charges you mentioned", "language": "en", "label": "confused"}
+{"id": "test5_012", "text": "Run that by me again, I did not get it", "language": "en", "label": "confused"}
+{"id": "test5_013", "text": "Which plan are you actually talking about", "language": "en", "label": "confused"}
+{"id": "test5_014", "text": "What do the letters in this offer stand for", "language": "en", "label": "confused"}
+{"id": "test5_015", "text": "Can you simplify the repayment schedule", "language": "en", "label": "confused"}
+{"id": "test5_016", "text": "I don't understand the word collateral", "language": "en", "label": "confused"}
+{"id": "test5_017", "text": "How is the interest calculated, I'm lost", "language": "en", "label": "confused"}
+{"id": "test5_018", "text": "Please tell me what this offer really means", "language": "en", "label": "confused"}
+{"id": "test5_019", "text": "Could you go slower, I'm not following", "language": "en", "label": "confused"}
+{"id": "test5_020", "text": "What is the meaning of the processing charge", "language": "en", "label": "confused"}
+{"id": "test5_021", "text": "Why on earth do you keep disturbing me", "language": "en", "label": "angry"}
+{"id": "test5_022", "text": "I'm tired of these pointless calls from you", "language": "en", "label": "angry"}
+{"id": "test5_023", "text": "Your company is a menace, stop this now", "language": "en", "label": "angry"}
+{"id": "test5_024", "text": "I'm seriously annoyed, leave me alone", "language": "en", "label": "angry"}
+{"id": "test5_025", "text": "This is an outrage, I won't tolerate it", "language": "en", "label": "angry"}
+{"id": "test5_026", "text": "You're making me very upset with these calls", "language": "en", "label": "angry"}
+{"id": "test5_027", "text": "I've complained before and you still call", "language": "en", "label": "angry"}
+{"id": "test5_028", "text": "This kind of pestering is completely unacceptable", "language": "en", "label": "angry"}
+{"id": "test5_029", "text": "How dare you keep ringing my phone", "language": "en", "label": "angry"}
+{"id": "test5_030", "text": "You are a bunch of frauds, stop calling", "language": "en", "label": "angry"}
+{"id": "test5_031", "text": "Could we speak again on Thursday afternoon", "language": "en", "label": "callback"}
+{"id": "test5_032", "text": "I'll be free next Monday, ring then", "language": "en", "label": "callback"}
+{"id": "test5_033", "text": "Please call me once I'm back from travel", "language": "en", "label": "callback"}
+{"id": "test5_034", "text": "Give me a ring after the weekend", "language": "en", "label": "callback"}
+{"id": "test5_035", "text": "Can you call me back at seven", "language": "en", "label": "callback"}
+{"id": "test5_036", "text": "Let's talk again when the children are at school", "language": "en", "label": "callback"}
+{"id": "test5_037", "text": "Please reach me later, I'm occupied now", "language": "en", "label": "callback"}
+{"id": "test5_038", "text": "Try again in the evening, I'm cooking", "language": "en", "label": "callback"}
+{"id": "test5_039", "text": "I'd prefer a call tomorrow afternoon", "language": "en", "label": "callback"}
+{"id": "test5_040", "text": "Please ring me back when I finish work", "language": "en", "label": "callback"}
+{"id": "test5_041", "text": "I'm not the account holder, stop calling this number", "language": "en", "label": "spam_invalid"}
+{"id": "test5_042", "text": "There's no loan in my name, this is a hoax", "language": "en", "label": "spam_invalid"}
+{"id": "test5_043", "text": "This line belongs to a different family", "language": "en", "label": "spam_invalid"}
+{"id": "test5_044", "text": "You're a robot, I'm not talking to a recording", "language": "en", "label": "spam_invalid"}
+{"id": "test5_045", "text": "I'm a student under sixteen, I can't borrow", "language": "en", "label": "spam_invalid"}
+{"id": "test5_046", "text": "You got the wrong phone number, sorry", "language": "en", "label": "spam_invalid"}
+{"id": "test5_047", "text": "This is a phishing attempt for my details", "language": "en", "label": "spam_invalid"}
+{"id": "test5_048", "text": "Fake call, I know your type", "language": "en", "label": "spam_invalid"}
+{"id": "test5_049", "text": "Your sales script is a con, goodbye", "language": "en", "label": "spam_invalid"}
+{"id": "test5_050", "text": "You're dialing someone who has moved away", "language": "en", "label": "spam_invalid"}
+{"id": "test5_051", "text": "We need a financing package of twenty eight lakh", "language": "en", "label": "high_ticket"}
+{"id": "test5_052", "text": "Please lend us one crore for the expansion", "language": "en", "label": "high_ticket"}
+{"id": "test5_053", "text": "I'm seeking a loan of fifty two lakh for my hotel", "language": "en", "label": "high_ticket"}
+{"id": "test5_054", "text": "A facility worth eighteen lakh for our bakery", "language": "en", "label": "high_ticket"}
+{"id": "test5_055", "text": "We intend to borrow sixty eight lakh for machinery", "language": "en", "label": "high_ticket"}
+{"id": "test5_056", "text": "Can you fund a crore and a half for the project", "language": "en", "label": "high_ticket"}
+{"id": "test5_057", "text": "A loan of forty two lakh for our hospital wing", "language": "en", "label": "high_ticket"}
+{"id": "test5_058", "text": "Organise thirty lakh for our software startup", "language": "en", "label": "high_ticket"}
+{"id": "test5_059", "text": "We would like eleven lakh for renovations", "language": "en", "label": "high_ticket"}
+{"id": "test5_060", "text": "Our firm needs a crore and ten lakh facility", "language": "en", "label": "high_ticket"}
+{"id": "test5_061", "text": "I'm already set with my finances, thanks", "language": "en", "label": "not_interested"}
+{"id": "test5_062", "text": "No interest at all in borrowing money", "language": "en", "label": "not_interested"}
+{"id": "test5_063", "text": "I would decline any loan offer you make", "language": "en", "label": "not_interested"}
+{"id": "test5_064", "text": "Our family is not seeking credit at the moment", "language": "en", "label": "not_interested"}
+{"id": "test5_065", "text": "Please skip me, I have no loan requirements", "language": "en", "label": "not_interested"}
+{"id": "test5_066", "text": "Nothing you offer interests us, goodbye", "language": "en", "label": "not_interested"}
+{"id": "test5_067", "text": "I've decided not to take on any debt", "language": "en", "label": "not_interested"}
+{"id": "test5_068", "text": "Not something I want, please move on", "language": "en", "label": "not_interested"}
+{"id": "test5_069", "text": "Please exclude me from your marketing list", "language": "en", "label": "not_interested"}
+{"id": "test5_070", "text": "Loans aren't for me, thank you", "language": "en", "label": "not_interested"}
+{"id": "test5_071", "text": "Just a second while I look", "language": "en", "label": "neutral"}
+{"id": "test5_072", "text": "Alright", "language": "en", "label": "neutral"}
+{"id": "test5_073", "text": "Hi there", "language": "en", "label": "neutral"}
+{"id": "test5_074", "text": "Is that right", "language": "en", "label": "neutral"}
+{"id": "test5_075", "text": "Okay then", "language": "en", "label": "neutral"}
+{"id": "test5_076", "text": "I can see your message", "language": "en", "label": "neutral"}
+{"id": "test5_077", "text": "Mhm, I'm listening", "language": "en", "label": "neutral"}
+{"id": "test5_078", "text": "Good to know", "language": "en", "label": "neutral"}
+{"id": "test5_079", "text": "Uh huh", "language": "en", "label": "neutral"}
+{"id": "test5_080", "text": "Hold on while I grab my glasses", "language": "en", "label": "neutral"}
