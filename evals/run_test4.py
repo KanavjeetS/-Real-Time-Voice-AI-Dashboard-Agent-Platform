@@ -1,4 +1,4 @@
-"""Evaluate the pre-registered test4 set once: the learned baseline against the app's keyword classifier.
+"""Evaluate the pre-registered test4 set once: learned baseline against the app keyword classifier.
 
 The learned model is trained on the dev split only, then scores test4 once. The run writes
 evals/results/intent_eval_test4_latest.json, including paired comparisons and per-class counts.
@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.services.offline_intent import classify as keyword_classify  # noqa: E402
 from evals.baselines.learned_logreg import (  # noqa: E402
     CONFIG,
     DEV_FILE,
@@ -27,6 +26,8 @@ from evals.baselines.learned_logreg import (  # noqa: E402
 )
 from evals.baselines.majority import classify as majority_classify  # noqa: E402
 from evals.run_intent_eval import INTENTS, evaluate_baseline, macro_f1  # noqa: E402
+
+from app.services.offline_intent import classify as keyword_classify  # noqa: E402
 
 TEST = ROOT / "evals" / "data" / "intent_test4_en.jsonl"
 RESULTS = ROOT / "evals" / "results"
@@ -88,7 +89,7 @@ def main() -> None:
     out = {
         "spec_version": "bilingual-intent-v1",
         "split": "test4",
-        "split_note": "pre-registered 2026-11-30; learned baseline trained on dev only; touched once",
+        "split_note": "pre-registered 2026-11-30; learned model trained on dev only; touched once",
         "eval_date": datetime.now(UTC).isoformat(),
         "training_split": "dev",
         "training_sha256": dev_sha,
