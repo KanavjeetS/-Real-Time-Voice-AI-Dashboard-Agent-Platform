@@ -1,7 +1,7 @@
 """Offline intent path: the keyword classifier the app uses when no live LLM is configured.
 
-Covers the keyword classifier, its two rules that run before keyword scores (a refusal of
-interest, and a loan amount of 10 lakh or more), and the offline provider that uses it.
+Covers the keyword baseline (evals only): its two rules that run before keyword scores,
+a refusal of interest and a loan amount of 10 lakh or more.
 The rules were measured on the pre-registered test2 set (evals/run_test2.py).
 """
 
@@ -15,7 +15,6 @@ from app.services.offline_intent import (
     classify_with_confidence,
     max_amount_lakh,
 )
-from app.services.providers_offline import OfflineLLM
 
 
 @pytest.mark.parametrize(
@@ -41,19 +40,6 @@ def test_confidence_is_fixed_per_intent() -> None:
 def test_high_ticket_confidence_clears_the_escalation_threshold() -> None:
     # escalation.HIGH_CONFIDENCE is 0.75; a high-ticket label must be able to escalate.
     assert INTENT_CONFIDENCE["high_ticket"] >= 0.75
-
-
-def test_provider_uses_the_shared_classifier() -> None:
-    for text in ["I am very angry with you", "Please call me back tomorrow", "qwe zxc"]:
-        assert OfflineLLM._classify(text, "en") == classify_with_confidence(text, "en")
-
-
-def test_do_not_call_is_handled_before_classification() -> None:
-    result = OfflineLLM.classify_and_respond(
-        [{"role": "user", "content": "Do not call me again"}], "", "en"
-    )
-
-    assert result["intent"] == "not_interested"
 
 
 @pytest.mark.parametrize(

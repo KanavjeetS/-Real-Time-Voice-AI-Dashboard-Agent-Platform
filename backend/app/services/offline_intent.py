@@ -1,12 +1,8 @@
-"""Offline keyword intent classifier.
+"""Keyword intent classifier. The B1 baseline for the evaluation.
 
-This is the app's offline intent path and the B1 keyword baseline (one implementation).
-Decision 2026-11-30: the app uses this classifier when no live LLM is configured.
-
-Measured on the synthetic test split (71 templates unused by the retired held-out set):
-macro-F1 0.626, 95% CI 0.496 to 0.724 (evals/results/intent_eval_test_latest.json).
-
-Confidence values are fixed per intent. They are not calibrated.
+Since 2026-11-30 the app's offline path uses intent_model.py (a learned model). This module
+is kept for the evaluation: it is the keyword baseline and its measured results.
+Measured on test3 and test2 (evals/results). Its rules and confidence values are unchanged.
 """
 
 from __future__ import annotations

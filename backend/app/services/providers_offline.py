@@ -10,7 +10,7 @@ from typing import Any, ClassVar
 
 from simulator.audio_codec import decode_speech_pcm16, encode_speech_mulaw
 
-from .offline_intent import classify_with_confidence
+from .intent_model import classify_with_confidence
 
 
 def _pcm_rms(pcm_bytes: bytes) -> float:
@@ -220,7 +220,9 @@ class OfflineLLM:
 
     @classmethod
     def _classify(cls, text: str, language: str) -> tuple[str, float]:
-        return classify_with_confidence(text, language)
+        # The model is language-agnostic (character n-grams). The language argument is kept
+        # so callers do not change.
+        return classify_with_confidence(text)
 
     @classmethod
     def summarize_transcript(cls, transcript_lines: list[str]) -> str:
