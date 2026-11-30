@@ -10,6 +10,8 @@ from typing import Any, ClassVar
 
 from simulator.audio_codec import decode_speech_pcm16, encode_speech_mulaw
 
+from .offline_intent import classify_with_confidence
+
 
 def _pcm_rms(pcm_bytes: bytes) -> float:
     if len(pcm_bytes) < 2:
@@ -90,7 +92,7 @@ class OfflineLLM:
         cleaned = re.sub(r"^\[Customer interrupted\]\s*", "", user_text).strip()
         lower = cleaned.lower()
 
-        intent, confidence = cls._classify(lower, cleaned)
+        intent, confidence = cls._classify(cleaned, language)
 
         pending_match = re.search(r"Pending loan amount confirmation:\s*([^\n]+)", system_prompt)
         pending_amount = pending_match.group(1).strip() if pending_match else None
@@ -217,165 +219,8 @@ class OfflineLLM:
         )
 
     @classmethod
-    def _classify(cls, lower: str, raw: str) -> tuple[str, float]:
-        if any(
-            k in lower
-            for k in (
-                "wrong number",
-                "wrong person",
-                "spam",
-                "scam",
-                "fraud",
-                "payphone",
-                "years old",
-                "not on any",
-                "verify your records",
-                "school",
-                "temporary number",
-                "elderly",
-                "helpline",
-                "borrowed",
-                "not a personal number",
-            )
-        ) or any(k in raw for k in ("गलत नंबर", "स्पैम")):
-            return "spam_invalid", 0.92
-        angry_en = (
-            "angry",
-            "ridiculous",
-            "harass",
-            "useless",
-            "annoying",
-            "stupid",
-            "rude",
-            "complaint",
-            "trai",
-            "report you",
-            "manager",
-            "intrusive",
-            "remove my number",
-            "do not call",
-            "stop calling me",
-            "irritating",
-            "leave me alone",
-            "keep calling",
-            "times you have called",
-        )
-        if any(k in lower for k in angry_en) or any(k in raw for k in ("गुस्सा", "परेशान", "बकवास")):
-            return "angry", 0.89
-        if any(k in lower for k in ("crore", "50 lakh", "1 crore", "2 crore", "high value")) or any(
-            k in raw for k in ("करोड़", "50 लाख")
-        ):
-            return "high_ticket", 0.90
-        cb_en = (
-            "callback",
-            "call me",
-            "call back",
-            "later",
-            "tomorrow",
-            "busy",
-            "reschedule",
-            "next week",
-            "call after",
-            "discuss with",
-        )
-        if any(k in lower for k in cb_en) or any(
-            k in raw
-            for k in (
-                "बाद में",
-                "कल कॉल",
-                "कॉलबैक",
-                "व्यस्त",
-                "फोन करें",
-                "फोन कर",
-                "वापस फोन",
-                "कल सुबह",
-                "कल दोपहर",
-                "अगले",
-                "रविवार",
-                "सोमवार",
-                "मंगलवार",
-                "बुधवार",
-                "गुरुवार",
-                "शुक्रवार",
-                "शनिवार",
-            )
-        ):
-            return "callback", 0.88
-        no_en = (
-            "not interested",
-            "no thanks",
-            "don't want",
-            "stop calling",
-            "do not need",
-            "don't need",
-            "no need",
-            "not looking",
-            "already have",
-        )
-        if any(k in lower for k in no_en) or any(
-            k in raw
-            for k in (
-                "दिलचस्पी नहीं",
-                "नहीं चाहिए",
-                "कॉल मत करो",
-                "नहीं लेती",
-                "पहले से",
-                "नहीं लेना",
-                "जरूरत नहीं",
-                "ज़रूरत नहीं",
-            )
-        ):
-            return "not_interested", 0.90
-        conf_en = (
-            "interest rate",
-            "emi",
-            "confused",
-            "explain",
-            "how much",
-            "rate is high",
-            "what kind of",
-            "how does this work",
-            "repeat",
-            "not clear",
-            "not understand",
-            "clarify",
-            "what is this about",
-            "processing fee",
-            "not sure what",
-            "say it again",
-            "missed that",
-        )
-        if any(k in lower for k in conf_en) or any(
-            k in raw
-            for k in (
-                "ब्याज",
-                "ईएमआई",
-                "समझाओ",
-                "कैसे",
-                "समझाइए",
-                "फिर से",
-                "दोबारा",
-                "किस कंपनी",
-                "समझ नहीं",
-            )
-        ):
-            return "confused", 0.84
-        int_en = (
-            "interested",
-            "loan",
-            "lakh",
-            "home loan",
-            "personal loan",
-            "apply",
-            "yes",
-            "haan",
-            "details",
-        )
-        if any(k in lower for k in int_en) or any(
-            k in raw for k in ("लोन", "चाहिए", "लाख", "दिलचस्पी", "हाँ")
-        ):
-            return "interested", 0.87
-        return "neutral", 0.72
+    def _classify(cls, text: str, language: str) -> tuple[str, float]:
+        return classify_with_confidence(text, language)
 
     @classmethod
     def summarize_transcript(cls, transcript_lines: list[str]) -> str:

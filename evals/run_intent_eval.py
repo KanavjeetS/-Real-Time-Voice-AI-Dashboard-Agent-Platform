@@ -203,10 +203,16 @@ def main() -> None:
     results.append(evaluate_baseline("B1_keyword_rules", keyword_classify, records))
     print("Running SYS_v0_frozen (rules before tuning)...")
     results.append(evaluate_baseline("SYS_v0_frozen", offline_runner(sys_v0_classify), records))
-    print("Running SYS_live (rules as in the app now)...")
-    live = evaluate_baseline("SYS_live", offline_runner(OfflineLLM._classify), records)
+    print("Running SYS_live (the app's offline path, now the keyword classifier)...")
+
+    def live_runner(text: str, language: str) -> str:
+        cleaned = re.sub(r"^\[Customer interrupted\]\s*", "", text).strip()
+        intent, _conf = OfflineLLM._classify(cleaned, language)
+        return intent if intent in INTENTS else "neutral"
+
+    live = evaluate_baseline("SYS_live", live_runner, records)
     live["confidence_values_emitted"] = sorted(
-        {OfflineLLM._classify(r["text"].strip().lower(), r["text"].strip())[1] for r in records}
+        {OfflineLLM._classify(r["text"].strip(), r["language"])[1] for r in records}
     )
     results.append(live)
 
