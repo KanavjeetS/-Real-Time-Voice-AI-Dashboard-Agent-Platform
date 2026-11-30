@@ -2,7 +2,7 @@
   "spec_version": "bilingual-intent-v1",
   "split": "dev",
   "split_note": "tuning only",
-  "eval_date": "2026-11-30T04:55:13.315149+00:00",
+  "eval_date": "2026-11-30T04:59:30.170353+00:00",
   "dataset_file": "intent_dev_template_split.jsonl",
   "dataset_sha256": "35a923c6199783ac18d9c7e224afd4077cdd303b358e725b496ff47bad2604e5",
   "n_total": 289,
@@ -82,21 +82,21 @@
     {
       "name": "SYS_live",
       "n": 289,
-      "macro_f1": 0.6214,
-      "ci_95_lo": 0.5631,
-      "ci_95_hi": 0.6731,
+      "macro_f1": 0.5999,
+      "ci_95_lo": 0.5395,
+      "ci_95_hi": 0.6512,
       "per_language": {
         "en": {
           "n": 96,
-          "macro_f1": 0.8417
+          "macro_f1": 0.6532
         },
         "hi": {
           "n": 97,
-          "macro_f1": 0.5238
+          "macro_f1": 0.5525
         },
         "hinglish": {
           "n": 96,
-          "macro_f1": 0.4195
+          "macro_f1": 0.5862
         }
       },
       "blocked": false,
