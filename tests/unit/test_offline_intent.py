@@ -1,15 +1,20 @@
 """Offline intent path: the keyword classifier the app uses when no live LLM is configured.
 
-Two known defects are pinned as strict expected failures (xfail). They document behaviour
-that the measured classifier does not yet have. Fixing them changes the measured
-classifier, so the fix must be measured on a new test split before it is claimed.
+Covers the keyword classifier, its two rules that run before keyword scores (a refusal of
+interest, and a loan amount of 10 lakh or more), and the offline provider that uses it.
+The rules were measured on the pre-registered test2 set (evals/run_test2.py).
 """
 
 from __future__ import annotations
 
 import pytest
 
-from app.services.offline_intent import INTENT_CONFIDENCE, classify, classify_with_confidence
+from app.services.offline_intent import (
+    INTENT_CONFIDENCE,
+    classify,
+    classify_with_confidence,
+    max_amount_lakh,
+)
 from app.services.providers_offline import OfflineLLM
 
 
@@ -51,17 +56,48 @@ def test_do_not_call_is_handled_before_classification() -> None:
     assert result["intent"] == "not_interested"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect: 'interested' matches inside 'not interested' and wins the score.",
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I am not interested, thank you",
+        "No I am not interested",
+        "I have no interest in loans",
+        "not something I am interested in",
+    ],
 )
-def test_negated_interest_is_not_read_as_interest() -> None:
-    assert classify("I am not interested, thank you", "en") == "not_interested"
+def test_negated_interest_is_a_refusal(text: str) -> None:
+    assert classify(text, "en") == "not_interested"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect: one high-ticket keyword ties with generic loan words offline.",
+@pytest.mark.parametrize(
+    "text",
+    ["I am not sure about the interest rate", "Yes I am interested in a personal loan"],
 )
-def test_high_value_lead_is_detected_offline() -> None:
-    assert classify("I need a loan of fifty lakhs for my business", "en") == "high_ticket"
+def test_uncertainty_and_interest_are_not_refusals(text: str) -> None:
+    assert classify(text, "en") != "not_interested"
+
+
+@pytest.mark.parametrize(
+    ("text", "lakh"),
+    [
+        ("I need a loan of fifty lakhs for my business", 50.0),
+        ("twenty five lakh loan", 25.0),
+        ("one crore for my company", 100.0),
+        ("I need 1.5 crore", 150.0),
+        ("I need a loan of 9 lakh", 9.0),
+    ],
+)
+def test_loan_amounts_are_read_in_lakh(text: str, lakh: float) -> None:
+    assert max_amount_lakh(text.lower()) == lakh
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("I need a loan of fifty lakhs for my business", "high_ticket"),
+        ("one crore for my company", "high_ticket"),
+        ("I need a loan of 9 lakh", "interested"),
+    ],
+)
+def test_high_value_lead_is_detected_offline(text: str, intent: str) -> None:
+    assert classify(text, "en") == intent

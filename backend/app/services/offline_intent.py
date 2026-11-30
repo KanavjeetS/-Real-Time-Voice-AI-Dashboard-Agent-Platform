@@ -11,6 +11,8 @@ Confidence values are fixed per intent. They are not calibrated.
 
 from __future__ import annotations
 
+import re
+
 INTENT_KEYWORDS: dict[str, dict[str, list[str]]] = {
     "interested": {
         "en": [
@@ -215,6 +217,75 @@ INTENT_CONFIDENCE: dict[str, float] = {
 }
 
 
+HIGH_TICKET_LAKH = 10.0
+
+# A refusal of interest: "not interested", "no interest in loans",
+# "not something I am interested in".
+_NEGATED_INTEREST_RE = re.compile(
+    r"\b(not|no|never)\s+((?:\w+\s+){0,4}?)interest(?:ed)?\b(?!\s+rates?\b)"
+)
+# Words that make the sentence about knowledge rather than refusal ("not sure about the interest").
+_UNCERTAINTY_WORDS = {"sure", "clear", "aware", "certain", "about", "rate", "rates"}
+
+# A number (digits or up to two number words) followed by a lakh or crore unit.
+_AMOUNT_RE = re.compile(r"\b(\d+(?:\.\d+)?|[a-z]+(?:[ -][a-z]+)?)\s+(lakhs?|lacs?|crores?)\b")
+_UNIT_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19,
+}  # fmt: skip
+_TENS_WORDS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}  # fmt: skip
+
+
+def _negated_interest(lower: str) -> bool:
+    """True for a refusal such as 'not interested', not for 'not sure about the interest'."""
+    for match in _NEGATED_INTEREST_RE.finditer(lower):
+        between = set(match.group(2).split())
+        if not between & _UNCERTAINTY_WORDS:
+            return True
+    return False
+
+
+def _number_from_words(words: list[str]) -> float | None:
+    """Convert digits, one number word, or 'tens unit' (for example 'twenty five') to a number."""
+    if len(words) == 1:
+        word = words[0]
+        if word in _UNIT_WORDS:
+            return float(_UNIT_WORDS[word])
+        if word in _TENS_WORDS:
+            return float(_TENS_WORDS[word])
+        try:
+            return float(word)
+        except ValueError:
+            return None
+    if len(words) == 2 and words[0] in _TENS_WORDS and _UNIT_WORDS.get(words[1], 10) < 10:
+        return float(_TENS_WORDS[words[0]] + _UNIT_WORDS[words[1]])
+    return None
+
+
+def max_amount_lakh(lower: str) -> float | None:
+    """Largest loan amount in the text, in lakh (1 crore = 100 lakh), or None."""
+    amounts: list[float] = []
+    for match in _AMOUNT_RE.finditer(lower):
+        words = match.group(1).split()
+        value = None
+        # Try the last two words, then the last word, so 'of fifty lakhs' reads 50.
+        for candidate in (words[-2:], words[-1:]):
+            if candidate:
+                value = _number_from_words(candidate)
+                if value is not None:
+                    break
+        if value is None:
+            continue
+        unit = match.group(2)
+        amounts.append(value * (100.0 if unit.startswith("crore") else 1.0))
+    return max(amounts) if amounts else None
+
+
 def classify(text: str, language: str) -> str:
     """Return predicted intent label."""
     lower = text.lower()
@@ -228,6 +299,14 @@ def classify(text: str, language: str) -> str:
         if lang_key == "hinglish":
             score += sum(1 for kw in lang_kws.get("en", []) if kw.lower() in lower)
         scores[intent] = score
+
+    # Rules that override keyword scores, unless a spam keyword matched.
+    if scores.get("spam_invalid", 0) == 0:
+        if _negated_interest(lower):
+            return "not_interested"
+        amount = max_amount_lakh(lower)
+        if amount is not None and amount >= HIGH_TICKET_LAKH:
+            return "high_ticket"
 
     best_intent = max(scores, key=lambda k: scores[k])
     if scores[best_intent] == 0:
