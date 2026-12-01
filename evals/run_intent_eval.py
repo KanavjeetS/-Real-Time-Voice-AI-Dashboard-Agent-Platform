@@ -19,6 +19,7 @@ import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).parent.parent
 DATA_FILE = ROOT / "evals" / "data" / "intent_heldout_300.jsonl"
@@ -80,7 +81,7 @@ def bootstrap_ci(
 # ── Dataset ───────────────────────────────────────────────────────────────────
 
 
-def load_dataset(path: Path = DATA_FILE) -> list[dict]:
+def load_dataset(path: Path = DATA_FILE) -> list[dict[str, Any]]:
     if not path.exists():
         print(f"ERROR: Dataset not found at {path}. Run: py -3.12 evals/generate_dataset.py")
         sys.exit(1)
@@ -102,8 +103,8 @@ def dataset_sha256(path: Path = DATA_FILE) -> str:
 def evaluate_baseline(
     name: str,
     fn: Callable[[str, str], str],
-    records: list[dict],
-) -> dict:
+    records: list[dict[str, Any]],
+) -> dict[str, Any]:
     gold = [r["label"] for r in records]
     pred = [fn(r["text"], r["language"]) for r in records]
 
@@ -111,7 +112,7 @@ def evaluate_baseline(
     ci_lo, ci_hi = bootstrap_ci(gold, pred, INTENTS)
 
     # Per-language breakdown
-    lang_results: dict[str, dict] = {}
+    lang_results: dict[str, dict[str, Any]] = {}
     for lang in ("en", "hi", "hinglish"):
         subset = [
             (r["label"], fn(r["text"], r["language"])) for r in records if r["language"] == lang
@@ -134,7 +135,7 @@ def evaluate_baseline(
     }
 
 
-def blocked_result(name: str, reason: str) -> dict:
+def blocked_result(name: str, reason: str) -> dict[str, Any]:
     return {
         "name": name,
         "n": 0,
@@ -191,12 +192,14 @@ def main() -> None:
         leakage_passed = False  # held-out is retired and overlaps dev and test by design
 
     sys.path.insert(0, str(ROOT))
-    from backend.app.services.providers_offline import OfflineLLM
+    sys.path.insert(0, str(ROOT / "backend"))
     from evals.baselines.keyword_rules import classify as keyword_classify
     from evals.baselines.majority import classify as majority_classify
     from evals.baselines.sys_v0 import classify as sys_v0_classify
 
-    results: list[dict] = []
+    from app.services.providers_offline import OfflineLLM
+
+    results: list[dict[str, Any]] = []
     print("Running B0 (majority)...")
     results.append(evaluate_baseline("B0_majority", majority_classify, records))
     print("Running B1 (keyword rules)...")

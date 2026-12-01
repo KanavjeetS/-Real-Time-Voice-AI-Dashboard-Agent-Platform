@@ -14,6 +14,7 @@ import json
 import random
 import sys
 from pathlib import Path
+from typing import Any
 
 SEED = 20261129
 OUT = Path(__file__).parent / "data" / "intent_heldout_300.jsonl"
@@ -464,7 +465,7 @@ PER_INTENT_PER_LANG = 12  # 8 intents x 3 langs x 12 = 288, top-up 4 to reach 30
 
 def generate(out_path: Path) -> None:
     rng = random.Random(SEED)
-    records: list[dict] = []
+    records: list[dict[str, Any]] = []
     uid = 0
 
     for lang in LANG_CODES:
@@ -527,7 +528,7 @@ TEST_OUT = Path(__file__).parent / "data" / "intent_test_template_split.jsonl"
 MANIFEST = Path(__file__).parent / "data" / "template_split_manifest.json"
 
 
-def _write_jsonl(path: Path, records: list[dict]) -> str:
+def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         for rec in records:
@@ -547,7 +548,7 @@ def _texts(path: Path) -> set[str]:
 
 def generate_template_disjoint(
     dev_path: Path = DEV_OUT, test_path: Path = TEST_OUT, seed: int = SPLIT_SEED
-) -> dict:
+) -> dict[str, Any]:
     """Split the template pools by how the retired held-out set used them.
 
     test = templates the held-out set never used, so no test sentence was ever shown in
@@ -557,7 +558,7 @@ def generate_template_disjoint(
     rng = random.Random(seed)
     held_out_path = Path(__file__).parent / "data" / "intent_heldout_300.jsonl"
     held_out = _texts(held_out_path)
-    records: dict[str, list[dict]] = {"dev": [], "test": []}
+    records: dict[str, list[dict[str, Any]]] = {"dev": [], "test": []}
     for lang in LANG_CODES:
         for intent in INTENTS:
             pool = sorted(set(TEMPLATES[intent][lang]))

@@ -16,6 +16,7 @@ import random
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -57,7 +58,7 @@ def brier(proba: np.ndarray, y: np.ndarray) -> float:
     return float(np.mean(np.sum((proba - onehot) ** 2, axis=1)))
 
 
-def reliability(proba: np.ndarray, y: np.ndarray) -> list[dict]:
+def reliability(proba: np.ndarray, y: np.ndarray) -> list[dict[str, Any]]:
     conf = proba.max(axis=1)
     correct = (proba.argmax(axis=1) == y).astype(float)
     edges = np.linspace(0.0, 1.0, BINS + 1)
@@ -76,7 +77,7 @@ def reliability(proba: np.ndarray, y: np.ndarray) -> list[dict]:
     return rows
 
 
-def paired_ece_ci(before: np.ndarray, after: np.ndarray, y: np.ndarray) -> dict:
+def paired_ece_ci(before: np.ndarray, after: np.ndarray, y: np.ndarray) -> dict[str, Any]:
     rng = random.Random(42)
     n = len(y)
     diffs = []

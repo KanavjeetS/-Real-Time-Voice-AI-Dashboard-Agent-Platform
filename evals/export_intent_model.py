@@ -12,19 +12,20 @@ import itertools
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "evals" / "baselines"))
+sys.path.insert(0, str(ROOT))
 
-import learned_logreg as ll  # noqa: E402
 import numpy as np  # noqa: E402
 import sklearn  # noqa: E402
+from evals.baselines import learned_logreg as ll  # noqa: E402
 from sklearn.model_selection import StratifiedKFold  # noqa: E402
 
 OUT = ROOT / "backend" / "app" / "services" / "data" / "intent_logreg.json"
 
 
-def _vectorizer_payload(vec) -> dict:
+def _vectorizer_payload(vec: Any) -> dict[str, Any]:
     return {
         "analyzer": vec.analyzer,
         "ngram_range": list(vec.ngram_range),
@@ -36,7 +37,8 @@ def _vectorizer_payload(vec) -> dict:
 def _softmax(logits: np.ndarray) -> np.ndarray:
     shifted = logits - logits.max(axis=1, keepdims=True)
     exp = np.exp(shifted)
-    return exp / exp.sum(axis=1, keepdims=True)
+    probabilities: np.ndarray = exp / exp.sum(axis=1, keepdims=True)
+    return probabilities
 
 
 def _nll(logits: np.ndarray, y_idx: np.ndarray) -> float:
@@ -56,7 +58,7 @@ def _ece(proba: np.ndarray, y_idx: np.ndarray, bins: int = 10) -> float:
     return float(total)
 
 
-def out_of_fold_logits(records: list[dict], classes: list[str]) -> np.ndarray:
+def out_of_fold_logits(records: list[dict[str, Any]], classes: list[str]) -> np.ndarray:
     """Logits for every dev item from a model that did not see that item (5-fold, seed 42)."""
     texts = [r["text"] for r in records]
     labels = [r["label"] for r in records]
@@ -77,7 +79,7 @@ def fit_temperature(logits: np.ndarray, y_idx: np.ndarray) -> float:
     return float(grid[int(np.argmin(nlls))])
 
 
-def export() -> dict:
+def export() -> dict[str, Any]:
     records = ll.load_records(ll.DEV_FILE)
     model = ll.train(records)
     union = model.named_steps["featureunion"]

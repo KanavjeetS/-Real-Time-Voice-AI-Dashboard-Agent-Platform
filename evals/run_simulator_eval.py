@@ -7,9 +7,11 @@ pipeline.
 
 Compares 3 baselines/systems + 1 ablation across 5 seeds x 50 calls (250 runs/system):
   - ``B0_no_state_guidance``: Pre-upgrade rules (``sys_v0``), no state guidance/slots/DNC/barge-in
-  - ``B1_keyword_bot``: Keyword rules (``offline_intent``), no calibration/slot confirmation/barge-in
+  - ``B1_keyword_bot``: Keyword rules (``offline_intent``), no calibration, slot confirmation,
+    or barge-in
   - ``A0_no_barge_in_ablation``: Upgraded orchestrator with barge-in & objection memory disabled
-  - ``S0_fde_upgraded``: Full FDE-upgraded system (calibrated model, state machine, slots, DNC, 150ms barge-in)
+  - ``S0_fde_upgraded``: Full FDE-upgraded system (calibrated model, state machine, slots, DNC,
+    150ms barge-in)
 
 Usage:
     uv run python evals/run_simulator_eval.py            # full 5 seeds x 50 calls per system
@@ -390,7 +392,12 @@ def _configure_system_under_test(
 
     Restores all monkeypatched attributes cleanly on exit.
     """
-    import app.conversation.orchestrator as orch_mod
+    from evals.baselines.sys_v0 import classify as sys_v0_classify
+
+    import app.conversation.orchestrator as _orch_module
+
+    # Typed Any on purpose: the ablations below swap module and class attributes at runtime.
+    orch_mod: Any = _orch_module
     from app.conversation.memory import MemoryStore
     from app.conversation.orchestrator import ConversationOrchestrator, OrchestratorResult
     from app.conversation.states import DialogueState, can_transition
@@ -398,7 +405,6 @@ def _configure_system_under_test(
     from app.observability.latency import LatencyAggregator, TurnLatency
     from app.services.offline_intent import classify_with_confidence as kw_classify
     from app.services.providers_offline import OfflineLLM
-    from evals.baselines.sys_v0 import classify as sys_v0_classify
 
     orig_barge_ms = settings.BARGE_IN_DEBOUNCE_MS
     orig_classify = OfflineLLM._classify
@@ -418,7 +424,7 @@ def _configure_system_under_test(
         if cid:
             latency_store.setdefault(cid, []).append(dict(breakdown))
 
-    LatencyAggregator.record = _traced_lat_record  # type: ignore[method-assign]
+    LatencyAggregator.record = _traced_lat_record  # type: ignore[method-assign, assignment]
 
     # Observation wrapper on ConversationOrchestrator.process_turn
     @classmethod  # type: ignore[misc]
@@ -471,7 +477,7 @@ def _configure_system_under_test(
         )
         return res
 
-    ConversationOrchestrator.process_turn = _traced_process_turn  # type: ignore[method-assign]
+    ConversationOrchestrator.process_turn = _traced_process_turn  # type: ignore[method-assign, assignment]
 
     try:
         if system_id == "B0_no_state_guidance":
@@ -533,12 +539,12 @@ def _configure_system_under_test(
                 _ = (cls, intent, confidence, memory_not_interested, memory_angry_turns)
                 return EscalationDecision(escalate=False, new_state=None, reason="b0_disabled")
 
-            OfflineLLM._classify = _b0_classify  # type: ignore[method-assign]
-            ConversationOrchestrator._detect_dnc_opt_out = _no_dnc  # type: ignore[method-assign]
-            ConversationOrchestrator._process_loan_and_callback_slots = _no_slots  # type: ignore[method-assign]
-            ConversationOrchestrator._next_state = _flat_state  # type: ignore[method-assign]
+            OfflineLLM._classify = _b0_classify  # type: ignore[method-assign, assignment]
+            ConversationOrchestrator._detect_dnc_opt_out = _no_dnc  # type: ignore[method-assign, assignment]
+            ConversationOrchestrator._process_loan_and_callback_slots = _no_slots  # type: ignore[method-assign, assignment]
+            ConversationOrchestrator._next_state = _flat_state  # type: ignore[method-assign, assignment]
             orch_mod.detect_objection = lambda text, language: None
-            orch_mod.EscalationPolicy.evaluate = _b0_esc  # type: ignore[method-assign]
+            orch_mod.EscalationPolicy.evaluate = _b0_esc
 
         elif system_id == "B1_keyword_bot":
             settings.BARGE_IN_DEBOUNCE_MS = 1_000_000
@@ -562,9 +568,9 @@ def _configure_system_under_test(
                 _ = (cls, memory, text)
                 return None
 
-            OfflineLLM._classify = _b1_classify  # type: ignore[method-assign]
-            ConversationOrchestrator._detect_dnc_opt_out = _no_dnc_b1  # type: ignore[method-assign]
-            ConversationOrchestrator._process_loan_and_callback_slots = _no_slots_b1  # type: ignore[method-assign]
+            OfflineLLM._classify = _b1_classify  # type: ignore[method-assign, assignment]
+            ConversationOrchestrator._detect_dnc_opt_out = _no_dnc_b1  # type: ignore[method-assign, assignment]
+            ConversationOrchestrator._process_loan_and_callback_slots = _no_slots_b1  # type: ignore[method-assign, assignment]
             orch_mod.detect_objection = lambda text, language: None
 
         elif system_id == "A0_no_barge_in_ablation":
@@ -585,7 +591,7 @@ def _configure_system_under_test(
         ConversationOrchestrator._process_loan_and_callback_slots = orig_process_slots  # type: ignore[method-assign]
         ConversationOrchestrator._next_state = orig_next_state  # type: ignore[method-assign]
         orch_mod.detect_objection = orig_detect_obj
-        orch_mod.EscalationPolicy.evaluate = orig_esc_eval  # type: ignore[method-assign]
+        orch_mod.EscalationPolicy.evaluate = orig_esc_eval
         ConversationOrchestrator.process_turn = orig_process_turn  # type: ignore[method-assign]
         LatencyAggregator.record = orig_lat_record  # type: ignore[method-assign]
 
@@ -720,9 +726,7 @@ async def _run_one_ws_scenario(
                                     await asyncio.wait_for(outbound_media_event.wait(), timeout=0.8)
                             clear_event.clear()
                             barge_start = time.monotonic()
-                            await _send_mulaw_frames(
-                                ws, stream_sid, speech_bytes, pace_sec=0.0025
-                            )
+                            await _send_mulaw_frames(ws, stream_sid, speech_bytes, pace_sec=0.0025)
                             with contextlib.suppress(TimeoutError):
                                 await asyncio.wait_for(clear_event.wait(), timeout=0.6)
                             if clear_event.is_set():
@@ -881,8 +885,7 @@ async def _run_batch_for_system(
     esc_expected = [r for r in all_records if r.expect_escalation]
     esc_recall = (
         round(
-            sum(1.0 for r in esc_expected if r.reached_de_escalate_or_escalate)
-            / len(esc_expected),
+            sum(1.0 for r in esc_expected if r.reached_de_escalate_or_escalate) / len(esc_expected),
             4,
         )
         if esc_expected
@@ -916,9 +919,7 @@ async def _run_batch_for_system(
         sub = [r for r in all_records if r.scenario == bucket]
         bucket_breakdown[bucket] = {
             "calls": len(sub),
-            "task_completion_rate": round(
-                sum(1.0 for r in sub if r.task_completed) / len(sub), 4
-            ),
+            "task_completion_rate": round(sum(1.0 for r in sub if r.task_completed) / len(sub), 4),
             "state_compliance_rate": round(
                 sum(1.0 for r in sub if r.state_compliant) / len(sub), 4
             ),
@@ -1038,7 +1039,8 @@ def _build_cost_model() -> dict[str, Any]:
     # - Twilio Programmable Voice + Media Streams: $0.0140/min
     # - Deepgram Nova-2 streaming STT: $0.0043/min
     # - Groq llama-3.1-8b-instant single-call (6 turns * (~450 in + ~60 out tokens)):
-    #   input ~2,700 tok @ $0.05/1M = $0.000135; output ~360 tok @ $0.08/1M = $0.000029 -> ~$0.0002/min
+    #   input ~2,700 tok @ $0.05/1M = $0.000135; output ~360 tok @ $0.08/1M = $0.000029
+    #   -> ~$0.0002/min
     #   (2-call baseline B2 doubles LLM invocations -> ~$0.0004/min)
     # - Edge-TTS: $0.0000/min (or self-hosted Kokoro GPU/CPU compute amortized ~$0.0005/min)
     twilio_per_min = 0.0140
@@ -1079,12 +1081,17 @@ def _blocked_live_checks() -> dict[str, dict[str, Any]]:
         "live_twilio_pstn": {
             "status": "BLOCKED_AWAITING_CREDENTIALS",
             "missing": ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER"],
-            "note": "Real PSTN call audio and carrier jitter cannot be measured without Twilio credentials.",
+            "note": (
+                "Real PSTN call audio and carrier jitter cannot be measured without "
+                "Twilio credentials."
+            ),
         },
         "live_groq_llm_whisper": {
             "status": "BLOCKED_AWAITING_CREDENTIALS",
             "missing": ["GROQ_API_KEY"],
-            "note": "Live Groq Llama 3.1 8B intent/response quality and Whisper-large-v3 WER blocked.",
+            "note": (
+                "Live Groq Llama 3.1 8B intent/response quality and Whisper-large-v3 WER blocked."
+            ),
         },
         "live_deepgram_streaming_wer": {
             "status": "BLOCKED_AWAITING_CREDENTIALS",
@@ -1213,17 +1220,14 @@ async def run_suite(
         "blocked_live_checks": _blocked_live_checks(),
     }
 
+    payload_text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
     if out_path is not None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        await asyncio.to_thread(out_path.write_text, payload_text, encoding="utf-8")
         print(f"Saved: {out_path}")
     elif smoke:
         smoke_path = RESULTS_DIR / "simulator_smoke_latest.json"
-        smoke_path.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        await asyncio.to_thread(smoke_path.write_text, payload_text, encoding="utf-8")
         print(f"Saved smoke report: {smoke_path}")
     else:
         latest = RESULTS_DIR / "simulator_latest.json"
@@ -1243,7 +1247,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--smoke",
         action="store_true",
-        help="Run fast CI subset (1 seed x 10 calls in <15s) without overwriting simulator_latest.json",
+        help=(
+            "Run fast CI subset (1 seed x 10 calls in <15s) without overwriting "
+            "simulator_latest.json"
+        ),
     )
     parser.add_argument("--concurrency", type=int, default=8, help="Concurrent simulated calls")
     parser.add_argument("--out", type=str, default=None, help="Optional custom output JSON path")

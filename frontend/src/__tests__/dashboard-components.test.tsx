@@ -334,7 +334,8 @@ describe("AgentsPanel & SimulatorAndSystemPanel", () => {
     expect(container.textContent).not.toMatch(/kokoro/i);
     expect(container.textContent).not.toMatch(/railway/i);
     expect(container.textContent).toContain("EDGE TTS");
-    expect(screen.getByText(/\/api\/v1\/ws\/twilio/)).toBeInTheDocument();
+    expect(screen.getByText("/api/v1/ws/twilio")).toBeInTheDocument();
+    expect(screen.getByText("ws://localhost:18081/api/v1/ws/twilio")).toBeInTheDocument();
     expect(screen.getByText("Streaming")).toBeInTheDocument();
     expect(screen.getByText(/Active streams: 1/)).toBeInTheDocument();
 

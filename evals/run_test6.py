@@ -17,6 +17,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -36,7 +37,7 @@ RESULTS = ROOT / "evals" / "results"
 NON_INFERIORITY_MARGIN = 0.02
 
 
-def _gate_summary(proba: np.ndarray, y: np.ndarray, classes: list[str]) -> dict:
+def _gate_summary(proba: np.ndarray, y: np.ndarray, classes: list[str]) -> dict[str, Any]:
     conf = proba.max(axis=1)
     pred = proba.argmax(axis=1)
     gate = conf >= EscalationPolicy.HIGH_CONFIDENCE

@@ -144,12 +144,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-offline}
       TTS_PROVIDER: ${TTS_PROVIDER:-offline}
       TWILIO_MODE: ${TWILIO_MODE:-offline}
-    command:
-      [
-        "python",
-        "-c",
-        "import asyncio; from app.db.session import init_db; import run_worker; async def _run(): await init_db(); await run_worker.main(); asyncio.run(_run())",
-      ]
+    command: ["python", "/app/backend/run_worker.py"]
     depends_on:
       api:
         condition: service_healthy

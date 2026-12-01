@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 OUT = Path(__file__).parent / "data" / "intent_test5_en.jsonl"
 
@@ -118,7 +119,7 @@ ITEMS: list[tuple[str, str]] = [
 ]
 
 
-def build_records() -> list[dict]:
+def build_records() -> list[dict[str, Any]]:
     return [
         {"id": f"test5_{i:03d}", "text": text, "language": "en", "label": label}
         for i, (text, label) in enumerate(ITEMS, start=1)

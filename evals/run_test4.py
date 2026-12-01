@@ -12,6 +12,7 @@ import random
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -33,7 +34,7 @@ TEST = ROOT / "evals" / "data" / "intent_test4_en.jsonl"
 RESULTS = ROOT / "evals" / "results"
 
 
-def paired_ci(gold: list[str], pred_a: list[str], pred_b: list[str]) -> dict:
+def paired_ci(gold: list[str], pred_a: list[str], pred_b: list[str]) -> dict[str, Any]:
     """Paired bootstrap of macro-F1(b) minus macro-F1(a) on the same items."""
     rng = random.Random(42)
     n = len(gold)
@@ -58,7 +59,7 @@ def paired_ci(gold: list[str], pred_a: list[str], pred_b: list[str]) -> dict:
     }
 
 
-def per_class(gold: list[str], pred: list[str]) -> dict:
+def per_class(gold: list[str], pred: list[str]) -> dict[str, Any]:
     out = {}
     for label in sorted(set(gold)):
         ids = [i for i in range(len(gold)) if gold[i] == label]

@@ -7,7 +7,9 @@ and it is not tuned on test4. The app does not use this model; it is an evaluati
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -41,18 +43,18 @@ def build_pipeline() -> Pipeline:
     return make_pipeline(features, clf)
 
 
-def load_records(path: Path) -> list[dict]:
+def load_records(path: Path) -> list[dict[str, Any]]:
     lines = path.read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def train(records: list[dict]) -> Pipeline:
+def train(records: list[dict[str, Any]]) -> Pipeline:
     model = build_pipeline()
     model.fit([r["text"] for r in records], [r["label"] for r in records])
     return model
 
 
-def make_classifier(model: Pipeline):
+def make_classifier(model: Pipeline) -> Callable[[str, str], str]:
     """Return a classify(text, language) function, as used by the other baselines."""
 
     def classify(text: str, language: str) -> str:

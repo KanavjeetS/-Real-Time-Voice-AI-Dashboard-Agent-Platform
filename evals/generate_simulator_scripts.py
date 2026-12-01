@@ -565,11 +565,19 @@ def build_scenarios() -> list[ScenarioScript]:
         "barge_in",
         "en",
         [
-            _utt("Wait, I need a 2 crore commercial loan for my factory.", "high_ticket", barge_in=True),
+            _utt(
+                "Wait, I need a 2 crore commercial loan for my factory.",
+                "high_ticket",
+                barge_in=True,
+            ),
             _utt("Yes, 2 crore is correct.", "high_ticket"),
         ],
         {
-            "task_completion": ["barge_in_stopped", "loan_amount_confirmed", "high_ticket_escalated"],
+            "task_completion": [
+                "barge_in_stopped",
+                "loan_amount_confirmed",
+                "high_ticket_escalated",
+            ],
             "expected_slots": {"loan_amount": "2 crore"},
             "allowed_states": ["escalate", "qualify"],
             "must_not_escalate": False,
