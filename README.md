@@ -17,9 +17,9 @@
 
 ## Overview
 
-**AI Calling Agent** is a production-grade platform for AI-powered phone conversations: place outbound calls from a polished dashboard, stream audio through Twilio, transcribe with Whisper, reason with Llama, and respond with natural TTS — in **English and Hindi**.
+**AI Calling Agent** is a bilingual voice-agent platform for **English and Hindi**. A Next.js dashboard controls calls; a FastAPI WebSocket receives Twilio Media Streams and connects transcription, dialogue, and speech synthesis.
 
-Built for loan follow-up, sales, and support teams who need **low-latency**, **bilingual**, and **observable** voice automation.
+For an engineering review, start with the [voice pipeline](docs/ARCHITECTURE.md#6-real-time-voice-pipeline) and the [latency measurement guide](docs/LATENCY.md). The numbers in that guide are targets or illustrative examples, not verified production benchmarks.
 
 | Capability | Detail |
 |------------|--------|
@@ -78,8 +78,11 @@ flowchart TB
 
 ```bash
 git clone https://github.com/KanavjeetS/-Real-Time-Voice-AI-Dashboard-Agent-Platform.git
-cd -Real-Time-Voice-AI-Dashboard-Agent-Platform
-cp .env.example .env   # add Groq + Twilio keys
+cd ./-Real-Time-Voice-AI-Dashboard-Agent-Platform
+cp .env.example .env
+# Set distinct POSTGRES_PASSWORD and REDIS_PASSWORD values in .env.
+# Add provider credentials only for an authorized end-to-end test.
+docker compose config --quiet
 docker compose up --build
 ```
 
@@ -89,7 +92,11 @@ docker compose up --build
 | API | http://localhost:8000 |
 | Health | http://localhost:8000/health |
 
-For phone testing, run `ngrok http 8000` and set `TWILIO_WEBHOOK_BASE_URL` in `.env`.
+## Verify local startup
+
+From a second terminal, run `curl -fsS http://localhost:8000/health`. This checks API startup without placing a call; it does not validate speech quality, latency, or provider connectivity.
+
+For end-to-end voice testing, use your own authorized test number and Twilio credentials. The [deployment guide](docs/VERCEL_DEPLOY.md) covers webhook setup. Do not commit `.env` or real call data.
 
 ---
 
