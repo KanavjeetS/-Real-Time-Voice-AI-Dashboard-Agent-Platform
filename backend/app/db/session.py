@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import settings
+from app.core.errors import DB_ERRORS
 
 log = structlog.get_logger()
 
@@ -120,7 +121,7 @@ async def init_db(database_url: str | None = None) -> None:
 
             await conn.run_sync(_setup)
         log.info("db.initialized", dialect="sqlite" if is_sqlite else "postgres")
-    except Exception as exc:
+    except DB_ERRORS as exc:
         log.warning(
             "db.create_tables_skipped",
             error=str(exc),
@@ -146,7 +147,8 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         try:
             yield session
             await session.commit()
-        except Exception:
+        except BaseException:
+            # Roll back on any failure (including cancellation), then re-raise unchanged.
             await session.rollback()
             raise
         finally:

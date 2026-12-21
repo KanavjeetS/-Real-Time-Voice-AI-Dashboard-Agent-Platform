@@ -55,12 +55,21 @@ async def add_dnc_entry(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    return await register_dnc_opt_out(
+    result = await register_dnc_opt_out(
         normalized,
         reason=clean_reason,
         source="manual",
         created_by=principal.username,
     )
+    if result.get("persisted") is False:
+        # Other API/worker instances read the database, so an unpersisted opt-out is not
+        # yet enforced fleet-wide. Tell the operator to retry instead of reporting success.
+        raise HTTPException(
+            status_code=503,
+            detail="DNC registry database unavailable; the opt-out was not saved. Retry.",
+            headers={"Retry-After": "30"},
+        )
+    return result
 
 
 @router.delete("/dnc/{phone_number}")

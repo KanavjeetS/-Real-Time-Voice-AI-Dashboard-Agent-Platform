@@ -72,7 +72,7 @@ def _tracked_files(root: Path) -> list[Path]:
             text=True,
         )
         return [root / line.strip() for line in output.splitlines() if line.strip()]
-    except Exception:
+    except (subprocess.CalledProcessError, OSError):
         return []
 
 

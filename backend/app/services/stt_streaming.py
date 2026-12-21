@@ -10,8 +10,17 @@ from typing import Any
 
 import structlog
 import websockets
+from websockets.exceptions import WebSocketException
 
 from app.core.config import settings
+from app.core.errors import record_dependency_failure
+
+# Transport failures from the Deepgram socket: handshake/protocol errors, network, timeouts.
+_STREAM_ERRORS: tuple[type[Exception], ...] = (
+    WebSocketException,
+    OSError,
+    TimeoutError,
+)
 
 log = structlog.get_logger()
 
@@ -79,7 +88,8 @@ class DeepgramStreamingSession:
             self._watchdog_task = asyncio.create_task(self._watchdog())
             log.info("stt.stream_started", call_sid=self.call_sid)
             return True
-        except Exception as exc:
+        except _STREAM_ERRORS as exc:
+            record_dependency_failure("deepgram", "stream_start")
             log.warning("stt.stream_start_failed", call_sid=self.call_sid, error=str(exc))
             self._stalled = True
             return False
@@ -93,7 +103,7 @@ class DeepgramStreamingSession:
             if not self._awaiting_response:
                 self._awaiting_response = True
                 self._last_audio_at = now
-        except Exception as exc:
+        except _STREAM_ERRORS as exc:
             log.warning("stt.stream_send_failed", call_sid=self.call_sid, error=str(exc))
             await self.mark_stalled("send_failed")
 
@@ -108,7 +118,7 @@ class DeepgramStreamingSession:
             return
         try:
             await self.ws.send(json.dumps({"type": "Finalize"}))
-        except Exception as exc:
+        except _STREAM_ERRORS as exc:
             log.debug("stt.stream_finalize_failed", call_sid=self.call_sid, error=str(exc))
 
     async def mark_stalled(self, reason: str = "watchdog_timeout") -> None:
@@ -132,11 +142,18 @@ class DeepgramStreamingSession:
             with contextlib.suppress(Exception):
                 await self.ws.close()
         current_task = asyncio.current_task()
-        for task in (self._reader_task, self._watchdog_task):
-            if task is not None and task is not current_task and not task.done():
-                task.cancel()
-                with contextlib.suppress(Exception):
-                    await task
+        pending = [
+            task
+            for task in (self._reader_task, self._watchdog_task)
+            if task is not None and task is not current_task and not task.done()
+        ]
+        for task in pending:
+            task.cancel()
+        if pending:
+            # gather(return_exceptions=True) absorbs the children's CancelledError (a
+            # BaseException that ``suppress(Exception)`` let escape when a child was cancelled
+            # before it first ran), while still propagating cancellation of *this* task.
+            await asyncio.gather(*pending, return_exceptions=True)
         log.info("stt.stream_closed", call_sid=self.call_sid)
 
     async def _watchdog(self) -> None:
@@ -164,7 +181,7 @@ class DeepgramStreamingSession:
                 self._awaiting_response = False
                 try:
                     evt = json.loads(raw)
-                except Exception as exc:
+                except ValueError as exc:
                     log.debug("stt.stream_invalid_json", call_sid=self.call_sid, error=str(exc))
                     continue
                 if evt.get("type") != "Results":
@@ -180,6 +197,7 @@ class DeepgramStreamingSession:
                     log.debug("stt.stream_final", call_sid=self.call_sid, chars=len(transcript))
         except asyncio.CancelledError:
             return
-        except Exception as exc:
+        except _STREAM_ERRORS as exc:
+            record_dependency_failure("deepgram", "stream_read")
             log.warning("stt.stream_reader_error", call_sid=self.call_sid, error=str(exc))
             await self.mark_stalled("reader_error")

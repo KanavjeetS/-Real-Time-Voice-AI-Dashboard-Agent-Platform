@@ -2,38 +2,48 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
+from app.core.errors import DB_ERRORS
 from app.core.reliability import CircuitState, llm_circuit_breaker, stt_circuit_breaker
 
 router = APIRouter()
 
 
+_PROBE_TIMEOUT_S = 2.0
+
+
+async def _probe(statement: str) -> bool:
+    """Run one probe query with a hard timeout; ``False`` on any database failure."""
+    from sqlalchemy import text
+
+    from app.db.session import AsyncSessionLocal
+
+    if AsyncSessionLocal is None:
+        return False
+    session_factory = AsyncSessionLocal
+
+    async def _run() -> None:
+        async with session_factory() as db:
+            await db.execute(text(statement))
+
+    try:
+        await asyncio.wait_for(_run(), timeout=_PROBE_TIMEOUT_S)
+    except DB_ERRORS:
+        return False
+    return True
+
+
 async def _check_database() -> tuple[bool, bool]:
-    db_ok = False
-    db_crm_ready = False
-    if settings.db_configured:
-        try:
-            from sqlalchemy import text
-
-            from app.db.session import AsyncSessionLocal
-
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    await db.execute(text("SELECT 1"))
-                db_ok = True
-                try:
-                    async with AsyncSessionLocal() as db:
-                        await db.execute(text("SELECT 1 FROM agents LIMIT 1"))
-                    db_crm_ready = True
-                except Exception:
-                    db_crm_ready = False
-        except Exception:
-            db_ok = False
+    if not settings.db_configured:
+        return False, False
+    db_ok = await _probe("SELECT 1")
+    db_crm_ready = db_ok and await _probe("SELECT 1 FROM agents LIMIT 1")
     return db_ok, db_crm_ready
 
 

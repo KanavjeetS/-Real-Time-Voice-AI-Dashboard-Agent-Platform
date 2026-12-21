@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 import uuid
 from typing import Any
@@ -18,6 +19,7 @@ from app.conversation.tools import (
     trigger_warm_transfer,
 )
 from app.core.config import settings
+from app.core.errors import DNCCheckUnavailableError, record_dependency_failure
 from app.core.security import (
     AuthPrincipal,
     client_identifier,
@@ -74,11 +76,25 @@ class CallbackCreateRequest(BaseModel):
     lead_id: str | None = Field(default=None, max_length=36)
     notes: str = Field(default="", max_length=500)
 
+    @field_validator("phone_number")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        if not value.strip():
+            return ""
+        return normalize_phone_e164(value, default_region=settings.DEFAULT_PHONE_REGION)
+
 
 class WarmTransferRequest(BaseModel):
     """Optional override target number for warm transfer."""
 
     target_number: str | None = Field(default=None, max_length=32)
+
+    @field_validator("target_number")
+    @classmethod
+    def validate_target(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return normalize_phone_e164(value, default_region=settings.DEFAULT_PHONE_REGION)
 
 
 async def _validate_twilio_webhook(request: Request, form_params: dict[str, str]) -> None:
@@ -130,7 +146,16 @@ async def initiate_call(
 
     to_number = req.phone_number
 
-    if await is_phone_dnc(to_number):
+    try:
+        on_dnc_list = await is_phone_dnc(to_number)
+    except DNCCheckUnavailableError as exc:
+        # Fail closed: never dial a number whose DNC status could not be verified.
+        raise HTTPException(
+            status_code=503,
+            detail="Dial blocked: the Do-Not-Call registry is unavailable. Retry shortly.",
+            headers={"Retry-After": "30"},
+        ) from exc
+    if on_dnc_list:
         raise HTTPException(
             status_code=409,
             detail="Dial blocked: phone number is registered on the Do-Not-Call (DNC) list.",
@@ -147,12 +172,17 @@ async def initiate_call(
             ),
         )
 
+    live_credentials = bool(
+        settings.TWILIO_ACCOUNT_SID.strip() and settings.TWILIO_AUTH_TOKEN.strip()
+    )
+    if settings.effective_twilio_mode == "live" and not live_credentials:
+        # TWILIO_MODE=live with missing credentials must fail fast, not call the SDK.
+        raise HTTPException(
+            status_code=503,
+            detail="Twilio credentials not configured for live mode.",
+        )
+
     if settings.effective_twilio_mode == "offline":
-        if settings.TWILIO_MODE == "live":
-            raise HTTPException(
-                status_code=503,
-                detail="Twilio credentials not configured for live mode.",
-            )
         offline_call = OfflineTwilio.create_call(
             to=to_number,
             from_=settings.TWILIO_PHONE_NUMBER or "+15550100100",
@@ -171,15 +201,18 @@ async def initiate_call(
             "mode": "offline",
         }
 
-    try:
-        from twilio.base.exceptions import TwilioRestException
-        from twilio.rest import Client
+    from twilio.base.exceptions import TwilioException, TwilioRestException
+    from twilio.rest import Client
 
+    try:
         client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
         agent_qs = f"?agentId={req.agent_id}" if req.agent_id else ""
         webhook_url = f"{settings.TWILIO_WEBHOOK_BASE_URL}/api/v1/ws/twilio/twiml{agent_qs}"
 
-        call = client.calls.create(
+        # The Twilio SDK is synchronous; calling it inline would stall every live media
+        # stream served by this event loop for the duration of the REST round trip.
+        call = await asyncio.to_thread(
+            client.calls.create,
             to=to_number,
             from_=settings.TWILIO_PHONE_NUMBER,
             url=webhook_url,
@@ -206,15 +239,15 @@ async def initiate_call(
             "mode": "live",
         }
     except TwilioRestException as exc:
+        record_dependency_failure("twilio", "create_call")
         log.error("call.initiate_twilio_error", code=exc.code, msg=str(exc))
         raise HTTPException(status_code=400, detail=format_twilio_error(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        log.error("call.initiate_error", error=str(exc))
+    except (TwilioException, OSError) as exc:
+        record_dependency_failure("twilio", "create_call")
+        log.error("call.initiate_error", error_type=type(exc).__name__, error=str(exc))
         raise HTTPException(
-            status_code=500,
-            detail=f"Failed to initiate call: {format_twilio_error(exc)}",
+            status_code=502,
+            detail="Failed to initiate call: Twilio could not be reached.",
         ) from exc
 
 
@@ -305,7 +338,7 @@ async def warm_transfer_call(
     """Trigger warm transfer to human specialist for a call (ID or CallSid)."""
     call_sid = call_id
     target_number = (
-        payload.target_number.strip()
+        payload.target_number
         if payload and payload.target_number
         else settings.WARM_TRANSFER_NUMBER
     )
@@ -334,9 +367,20 @@ async def warm_transfer_call(
                             target_number = agent_row.escalation_number
 
     if not target_number:
-        target_number = settings.WARM_TRANSFER_NUMBER or "+919000000099"
+        # Never fall back to a hard-coded number: transferring a live borrower to an
+        # unconfigured line would leak their call to an arbitrary third party.
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "No warm-transfer target configured: pass target_number, set the agent's "
+                "escalation_number, or set WARM_TRANSFER_NUMBER."
+            ),
+        )
 
-    return await trigger_warm_transfer(call_sid=call_sid, target_number=target_number)
+    result = await trigger_warm_transfer(call_sid=call_sid, target_number=target_number)
+    if result.get("transfer_status") == "failed":
+        raise HTTPException(status_code=502, detail="Warm transfer failed at Twilio")
+    return result
 
 
 @router.post("/calls/{call_id}/callbacks", status_code=201)
@@ -394,5 +438,8 @@ async def call_turns(
     _principal: AuthPrincipal = Depends(require_viewer),
 ) -> dict[str, Any]:
     """Return transcript turns for a call."""
-    turns = await CRMService.get_call_turns(call_id)
+    try:
+        turns = await CRMService.get_call_turns(call_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="call_id must be a UUID") from exc
     return {"call_id": call_id, "turns": turns}

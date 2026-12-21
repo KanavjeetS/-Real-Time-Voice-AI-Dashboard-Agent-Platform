@@ -54,3 +54,9 @@ frontend example
 *.tsbuildinfo
 
 .vercel
+
+# Coverage artefacts
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

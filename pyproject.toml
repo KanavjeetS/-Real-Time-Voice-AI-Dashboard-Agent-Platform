@@ -54,6 +54,7 @@ dev = [
     "mypy>=1.13.0",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
     "pip-audit>=2.7.0",
 ]
 
@@ -69,7 +70,7 @@ line-length = 100
 src = ["backend", "simulator", "tests", "evals", "scripts"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "ASYNC", "RUF"]
+select = ["E", "F", "I", "UP", "B", "BLE", "SIM", "ANN", "S", "ASYNC", "RUF"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Form"]
@@ -128,3 +129,14 @@ filterwarnings = [
 dev = [
     "scikit-learn>=1.9.1",
 ]
+
+[tool.coverage.run]
+source = ["backend", "simulator"]
+omit = ["backend/log_config.json"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# Floor = measured line coverage of backend + simulator (86.91%), rounded down.
+# Raise it when coverage goes up; never lower it to make CI pass.
+fail_under = 86

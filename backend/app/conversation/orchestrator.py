@@ -23,6 +23,7 @@ from app.conversation.objections import detect_objection, objection_prompt
 from app.conversation.states import DialogueState, can_transition
 from app.conversation.tools import book_callback, register_dnc_opt_out, update_crm_outcome
 from app.core.config import settings
+from app.core.errors import CRMUnavailableError
 from app.observability.latency import TurnLatency
 from app.services.llm import INTENT_ACTIONS, LLMService
 
@@ -235,28 +236,36 @@ class ConversationOrchestrator:
         if dnc_requested and phone_number:
             await register_dnc_opt_out(phone_number, reason="caller_opt_out", source="opt_out_call")
 
+        # CRM writes are best-effort inside a live turn: a database outage must not stop the
+        # caller from hearing the reply. Failures are already logged and counted in tools.py.
         if (intent == "callback" or slot_event == "callback_extracted") and memory.callback_time:
-            await book_callback(
-                lead_id=lead_id,
-                phone=phone_number,
-                slot_iso=memory.callback_time,
-                notes=f"Booked via voice turn (intent={intent})",
-                call_sid=call_sid,
-            )
+            try:
+                await book_callback(
+                    lead_id=lead_id,
+                    phone=phone_number,
+                    slot_iso=memory.callback_time,
+                    notes=f"Booked via voice turn (intent={intent})",
+                    call_sid=call_sid,
+                )
+            except CRMUnavailableError:
+                log.warning("turn.callback_not_persisted", call_sid=call_sid)
 
         if (
             slot_event == "confirmed"
             or memory.callback_time
             or intent in ("interested", "high_ticket", "callback", "not_interested", "angry")
         ):
-            await update_crm_outcome(
-                phone=phone_number,
-                call_sid=call_sid,
-                intent=intent,
-                follow_up_action=intent_action,
-                loan_amount=memory.loan_amount if memory.loan_amount_confirmed else None,
-                callback_time=memory.callback_time,
-            )
+            try:
+                await update_crm_outcome(
+                    phone=phone_number,
+                    call_sid=call_sid,
+                    intent=intent,
+                    follow_up_action=intent_action,
+                    loan_amount=memory.loan_amount if memory.loan_amount_confirmed else None,
+                    callback_time=memory.callback_time,
+                )
+            except CRMUnavailableError:
+                log.warning("turn.crm_outcome_not_persisted", call_sid=call_sid)
 
         if intent_action not in INTENT_ACTIONS.values():
             intent_action = INTENT_ACTIONS.get(intent, "continue")

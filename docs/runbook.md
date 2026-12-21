@@ -102,7 +102,7 @@ Breakers defined in `backend/app/core/reliability.py`:
 - `llm_circuit_breaker` (`groq_llm`): `failure_threshold=5`, `recovery_timeout_sec=15.0`, `half_open_max_calls=2`
 - `stt_circuit_breaker` (`stt`): `failure_threshold=5`, `recovery_timeout_sec=15.0`, `half_open_max_calls=2`
 
-**Lifecycle:** `CLOSED` -> (`5` consecutive timeouts/errors) -> `OPEN` (`CircuitOpenError`, `/readyz` returns `503`) -> (after `15.0s`) -> `HALF_OPEN` (up to `2` probe calls) -> `CLOSED` on success.
+**Lifecycle:** `CLOSED` -> (`5` consecutive timeouts/errors; caller cancellations such as barge-in are not counted) -> `OPEN` (`CircuitOpenError`, `/readyz` returns `503`) -> (after `15.0s`) -> `HALF_OPEN` (up to `2` probe calls) -> `CLOSED` on success.
 
 **Operator Action:**
 1. Inspect `/readyz` -> `checks.llm_circuit_breaker` and `checks.stt_circuit_breaker`.
@@ -124,6 +124,7 @@ Prometheus metrics are exposed unauthenticated at `GET /metrics`:
 | `vahanai_playback_latency_seconds` | Histogram | WebSocket audio chunk streaming latency |
 | `vahanai_barge_in_stop_seconds` | Histogram | Barge-in onset to Twilio `clear` latency |
 | `vahanai_rate_limit_dropped_total{scope}` | Counter | Requests rejected by rate limiter (`user_call`, `global_call`, `webhook`) |
+| `vahanai_dependency_failures_total{dependency,operation}` | Counter | Failed calls to `crm`, `dnc`, `redis`, `llm`, `stt`, `tts`, `deepgram`, `slack`, `twilio` |
 
 ### Useful PromQL Queries
 
@@ -140,6 +141,31 @@ histogram_quantile(0.95, sum(rate(vahanai_llm_latency_seconds_bucket[5m])) by (l
 # Rate-Limit Drops per Second by Scope
 sum(rate(vahanai_rate_limit_dropped_total[5m])) by (scope)
 ```
+
+---
+
+## 7. Dependency Outages: What Each Failure Does
+
+Every external call catches only that dependency's exception family (`backend/app/core/errors.py`),
+logs `*.operation_failed` with `operation` and `error_type`, and increments
+`vahanai_dependency_failures_total`. Behaviour is pinned by `tests/integration/test_failure_paths.py`.
+
+| Dependency down | REST API | Live call | Worker |
+|---|---|---|---|
+| CRM database | Reads/writes answer `503 {"error": "dependency_unavailable"}` with `Retry-After: 30`; `/dashboard/stats` shows an explicit empty state with `_warning` | Call continues with the default agent; turn/finalize writes are skipped and counted | Job is logged as `worker.job_failed_dependency` and dropped |
+| DNC registry (same DB) | `POST /calls/initiate` answers `503` and **does not dial** (fails closed); `POST /dnc` answers `503` if the opt-out was not saved | Caller opt-out is kept in process memory and the DB failure is counted | n/a |
+| Redis | `enqueue` returns no job id; nothing raised | Conversation memory falls back to process memory | Loop backs off 1 s -> 30 s and keeps polling |
+| Slack | n/a | n/a | `send_slack_alert` returns `False`; a non-2xx is counted |
+| Twilio REST | Dial: `400` for Twilio API errors, `502` when unreachable; transfer: `502` | Transfer reports `transfer_status=failed` | n/a |
+
+```promql
+# Failures per dependency and operation over the last 5 minutes
+sum(increase(vahanai_dependency_failures_total[5m])) by (dependency, operation)
+```
+
+Remaining `except Exception` blocks are deliberate fault-isolation boundaries (call, turn, greeting,
+worker job, untyped TTS/local-STT engines, eval harness). Each carries `# noqa: BLE001` with the
+reason; ruff's `BLE` rule rejects any new blind `except`.
 
 ### OpenTelemetry Tracing
 - Default configuration (`OTEL_ENABLED=true`, `OTEL_EXPORTER=memory`) captures `voice.turn` and `voice.barge_in` spans in memory for tests and local verification.

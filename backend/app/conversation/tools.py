@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -9,6 +10,12 @@ from typing import Any
 import structlog
 
 from app.core.config import settings
+from app.core.errors import (
+    DB_ERRORS,
+    CRMUnavailableError,
+    DNCCheckUnavailableError,
+    record_dependency_failure,
+)
 from app.core.security import escape_xml_attr
 from app.services.providers_offline import OfflineTwilio
 
@@ -25,6 +32,16 @@ def clear_tool_caches() -> None:
     _callback_memory_cache.clear()
 
 
+def _log_db_failure(dependency: str, operation: str, exc: BaseException) -> None:
+    record_dependency_failure(dependency, operation)
+    log.error(
+        f"{dependency}.operation_failed",
+        operation=operation,
+        error_type=type(exc).__name__,
+        error=str(exc),
+    )
+
+
 def _phone_variants(phone: str) -> list[str]:
     cleaned = (phone or "").strip()
     digits = "".join(ch for ch in cleaned if ch.isdigit())
@@ -38,28 +55,34 @@ def _phone_variants(phone: str) -> list[str]:
 
 
 async def is_phone_dnc(phone: str) -> bool:
-    """Check whether ``phone`` is on the DNC opt-out registry."""
+    """Check whether ``phone`` is on the DNC opt-out registry.
+
+    Fails closed: when the registry database cannot be read, this raises
+    :class:`DNCCheckUnavailableError` instead of answering ``False``, because dialing a
+    number we could not check is a compliance violation, not a degraded mode.
+    """
     variants = _phone_variants(phone)
     if any(v in _dnc_memory_cache for v in variants):
         return True
 
-    if settings.db_configured:
-        try:
-            from sqlalchemy import select
+    if not settings.db_configured:
+        return False
 
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import DNCEntry
+    from sqlalchemy import select
 
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    found = await db.scalar(
-                        select(DNCEntry).where(DNCEntry.phone.in_(variants)).limit(1)
-                    )
-                    if found is not None:
-                        return True
-        except Exception as exc:
-            log.warning("dnc.check_error", error=str(exc))
-    return False
+    from app.db.session import AsyncSessionLocal
+    from app.models.call import DNCEntry
+
+    if AsyncSessionLocal is None:
+        return False
+
+    try:
+        async with AsyncSessionLocal() as db:
+            found = await db.scalar(select(DNCEntry).where(DNCEntry.phone.in_(variants)).limit(1))
+    except DB_ERRORS as exc:
+        _log_db_failure("dnc", "is_phone_dnc", exc)
+        raise DNCCheckUnavailableError("is_phone_dnc", exc) from exc
+    return found is not None
 
 
 async def register_dnc_opt_out(
@@ -82,37 +105,43 @@ async def register_dnc_opt_out(
         "created_by": created_by,
         "created_at": datetime.now(UTC).isoformat(),
     }
+    # The process-local cache is written first so this process honours the opt-out even if
+    # the database write below fails.
     _dnc_memory_cache[cleaned] = record
+    # None = no database in use; False = database write failed; True = durably stored.
+    persisted: bool | None = None
 
-    if settings.db_configured:
+    from app.db.session import AsyncSessionLocal
+
+    if settings.db_configured and AsyncSessionLocal is not None:
+        persisted = False
+        from sqlalchemy import select
+
+        from app.models.call import DNCEntry
+
         try:
-            from sqlalchemy import select
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import DNCEntry
-
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    existing = await db.scalar(
-                        select(DNCEntry).where(DNCEntry.phone == cleaned).limit(1)
+            async with AsyncSessionLocal() as db:
+                existing = await db.scalar(
+                    select(DNCEntry).where(DNCEntry.phone == cleaned).limit(1)
+                )
+                if existing is None:
+                    entry = DNCEntry(
+                        phone=cleaned,
+                        reason=reason,
+                        source=source,
+                        created_by=created_by,
                     )
-                    if existing is None:
-                        entry = DNCEntry(
-                            phone=cleaned,
-                            reason=reason,
-                            source=source,
-                            created_by=created_by,
-                        )
-                        db.add(entry)
-                        await db.commit()
-                        record["id"] = str(entry.id)
-                    else:
-                        record["id"] = str(existing.id)
-        except Exception as exc:
-            log.warning("dnc.register_db_error", error=str(exc))
+                    db.add(entry)
+                    await db.commit()
+                    record["id"] = str(entry.id)
+                else:
+                    record["id"] = str(existing.id)
+            persisted = True
+        except DB_ERRORS as exc:
+            _log_db_failure("dnc", "register_dnc_opt_out", exc)
 
-    log.info("dnc.registered", source=source)
-    return {**record, "registered": True}
+    log.info("dnc.registered", source=source, persisted=persisted)
+    return {**record, "registered": True, "persisted": persisted}
 
 
 async def remove_dnc_entry(phone: str) -> bool:
@@ -124,52 +153,56 @@ async def remove_dnc_entry(phone: str) -> bool:
             _dnc_memory_cache.pop(v, None)
             removed = True
 
-    if settings.db_configured:
+    from app.db.session import AsyncSessionLocal
+
+    if settings.db_configured and AsyncSessionLocal is not None:
+        from sqlalchemy import delete
+
+        from app.models.call import DNCEntry
+
         try:
-            from sqlalchemy import delete
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import DNCEntry
-
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    res = await db.execute(delete(DNCEntry).where(DNCEntry.phone.in_(variants)))
-                    await db.commit()
-                    if getattr(res, "rowcount", 0):
-                        removed = True
-        except Exception as exc:
-            log.warning("dnc.delete_db_error", error=str(exc))
+            async with AsyncSessionLocal() as db:
+                res = await db.execute(delete(DNCEntry).where(DNCEntry.phone.in_(variants)))
+                await db.commit()
+        except DB_ERRORS as exc:
+            # The number stays blocked in the database, which is the safe direction.
+            _log_db_failure("dnc", "remove_dnc_entry", exc)
+            raise CRMUnavailableError("remove_dnc_entry", exc) from exc
+        if getattr(res, "rowcount", 0):
+            removed = True
 
     return removed
 
 
 async def list_dnc_entries(limit: int = 100) -> list[dict[str, Any]]:
     """Return registered DNC entries."""
-    if settings.db_configured:
+    from app.db.session import AsyncSessionLocal
+
+    if settings.db_configured and AsyncSessionLocal is not None:
+        from sqlalchemy import select
+
+        from app.models.call import DNCEntry
+
         try:
-            from sqlalchemy import select
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import DNCEntry
-
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    rows = await db.execute(
-                        select(DNCEntry).order_by(DNCEntry.created_at.desc()).limit(limit)
-                    )
-                    return [
-                        {
-                            "id": str(row.id),
-                            "phone": row.phone,
-                            "reason": row.reason,
-                            "source": row.source,
-                            "created_by": row.created_by,
-                            "created_at": row.created_at.isoformat() if row.created_at else None,
-                        }
-                        for row in rows.scalars().all()
-                    ]
-        except Exception as exc:
-            log.warning("dnc.list_db_error", error=str(exc))
+            async with AsyncSessionLocal() as db:
+                rows = await db.execute(
+                    select(DNCEntry).order_by(DNCEntry.created_at.desc()).limit(limit)
+                )
+                entries = rows.scalars().all()
+        except DB_ERRORS as exc:
+            _log_db_failure("dnc", "list_dnc_entries", exc)
+            raise CRMUnavailableError("list_dnc_entries", exc) from exc
+        return [
+            {
+                "id": str(row.id),
+                "phone": row.phone,
+                "reason": row.reason,
+                "source": row.source,
+                "created_by": row.created_by,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in entries
+        ]
 
     return list(_dnc_memory_cache.values())[:limit]
 
@@ -194,72 +227,70 @@ async def book_callback(
         "status": "scheduled",
         "created_at": datetime.now(UTC).isoformat(),
     }
-    _callback_memory_cache.append(entry)
+    from app.db.session import AsyncSessionLocal
 
-    if settings.db_configured:
+    if settings.db_configured and AsyncSessionLocal is not None:
+        from sqlalchemy import update
+
+        from app.models.call import Call, CallbackBooking
+
         try:
-            from sqlalchemy import update
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call, CallbackBooking
-
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    row = CallbackBooking(
-                        call_sid=call_sid,
-                        lead_id=lead_id,
-                        phone=phone or "unknown",
-                        slot_iso=slot_iso,
-                        notes=notes,
-                        status="scheduled",
+            async with AsyncSessionLocal() as db:
+                row = CallbackBooking(
+                    call_sid=call_sid,
+                    lead_id=lead_id,
+                    phone=phone or "unknown",
+                    slot_iso=slot_iso,
+                    notes=notes,
+                    status="scheduled",
+                )
+                db.add(row)
+                if call_sid:
+                    await db.execute(
+                        update(Call).where(Call.call_sid == call_sid).values(callback_time=slot_iso)
                     )
-                    db.add(row)
-                    if call_sid:
-                        await db.execute(
-                            update(Call)
-                            .where(Call.call_sid == call_sid)
-                            .values(callback_time=slot_iso)
-                        )
-                    await db.commit()
-                    entry["id"] = str(row.id)
-        except Exception as exc:
-            log.warning("callback.book_db_error", error=str(exc))
+                await db.commit()
+        except DB_ERRORS as exc:
+            _log_db_failure("crm", "book_callback", exc)
+            raise CRMUnavailableError("book_callback", exc) from exc
+        entry["id"] = str(row.id)
 
+    _callback_memory_cache.append(entry)
     log.info("callback.booked", call_sid=call_sid, slot=slot_iso)
     return entry
 
 
 async def list_callbacks(limit: int = 50) -> list[dict[str, Any]]:
     """List scheduled callback bookings."""
-    if settings.db_configured:
+    from app.db.session import AsyncSessionLocal
+
+    if settings.db_configured and AsyncSessionLocal is not None:
+        from sqlalchemy import select
+
+        from app.models.call import CallbackBooking
+
         try:
-            from sqlalchemy import select
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import CallbackBooking
-
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    rows = await db.execute(
-                        select(CallbackBooking)
-                        .order_by(CallbackBooking.created_at.desc())
-                        .limit(limit)
-                    )
-                    return [
-                        {
-                            "id": str(row.id),
-                            "call_sid": row.call_sid,
-                            "lead_id": row.lead_id,
-                            "phone": row.phone,
-                            "slot_iso": row.slot_iso,
-                            "notes": row.notes,
-                            "status": row.status,
-                            "created_at": row.created_at.isoformat() if row.created_at else None,
-                        }
-                        for row in rows.scalars().all()
-                    ]
-        except Exception as exc:
-            log.warning("callback.list_db_error", error=str(exc))
+            async with AsyncSessionLocal() as db:
+                rows = await db.execute(
+                    select(CallbackBooking).order_by(CallbackBooking.created_at.desc()).limit(limit)
+                )
+                bookings = rows.scalars().all()
+        except DB_ERRORS as exc:
+            _log_db_failure("crm", "list_callbacks", exc)
+            raise CRMUnavailableError("list_callbacks", exc) from exc
+        return [
+            {
+                "id": str(row.id),
+                "call_sid": row.call_sid,
+                "lead_id": row.lead_id,
+                "phone": row.phone,
+                "slot_iso": row.slot_iso,
+                "notes": row.notes,
+                "status": row.status,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in bookings
+        ]
 
     return list(reversed(_callback_memory_cache[-limit:]))
 
@@ -295,15 +326,16 @@ async def update_crm_outcome(
     """Persist confirmed loan amount, callback time, and CRM status to Call and Lead."""
     if not settings.db_configured:
         return
+
+    from sqlalchemy import select, update
+
+    from app.db.session import AsyncSessionLocal
+    from app.models.call import Call, Lead
+
+    if AsyncSessionLocal is None:
+        return
+
     try:
-        from sqlalchemy import select, update
-
-        from app.db.session import AsyncSessionLocal
-        from app.models.call import Call, Lead
-
-        if AsyncSessionLocal is None:
-            return
-
         async with AsyncSessionLocal() as db:
             if call_sid:
                 call_vals: dict[str, Any] = {}
@@ -344,8 +376,9 @@ async def update_crm_outcome(
                         lead_vals["callback_time"] = callback_time
                     await db.execute(update(Lead).where(Lead.id == lead.id).values(**lead_vals))
             await db.commit()
-    except Exception as exc:
-        log.warning("crm.outcome_persist_skipped", error=str(exc))
+    except DB_ERRORS as exc:
+        _log_db_failure("crm", "update_crm_outcome", exc)
+        raise CRMUnavailableError("update_crm_outcome", exc) from exc
 
 
 async def trigger_warm_transfer(
@@ -367,10 +400,23 @@ async def trigger_warm_transfer(
     )
 
     if settings.effective_twilio_mode == "live":
+        from twilio.base.exceptions import TwilioException
         from twilio.rest import Client
 
         client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-        client.calls(call_sid).update(twiml=twiml)
+        try:
+            # The Twilio SDK is synchronous; run it off the event loop so live media
+            # streams on this worker keep flowing while the REST call is in flight.
+            await asyncio.to_thread(client.calls(call_sid).update, twiml=twiml)
+        except (TwilioException, OSError) as exc:
+            record_dependency_failure("twilio", "warm_transfer")
+            log.error(
+                "call.warm_transfer_failed",
+                call_sid=call_sid,
+                error_type=type(exc).__name__,
+                error=str(exc),
+            )
+            return {"call_sid": call_sid, "transfer_status": "failed", "escalated_to": None}
         result: dict[str, Any] = {
             "call_sid": call_sid,
             "transfer_status": "transferred",
@@ -382,26 +428,27 @@ async def trigger_warm_transfer(
             target_number=target_number.strip(),
         )
 
-    if settings.db_configured:
+    from app.db.session import AsyncSessionLocal
+
+    if settings.db_configured and AsyncSessionLocal is not None:
+        from sqlalchemy import update
+
+        from app.models.call import Call
+
         try:
-            from sqlalchemy import update
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call
-
-            if AsyncSessionLocal is not None:
-                async with AsyncSessionLocal() as db:
-                    await db.execute(
-                        update(Call)
-                        .where(Call.call_sid == call_sid)
-                        .values(
-                            transfer_status=result["transfer_status"],
-                            escalated_to=result["escalated_to"],
-                        )
+            async with AsyncSessionLocal() as db:
+                await db.execute(
+                    update(Call)
+                    .where(Call.call_sid == call_sid)
+                    .values(
+                        transfer_status=result["transfer_status"],
+                        escalated_to=result["escalated_to"],
                     )
-                    await db.commit()
-        except Exception as exc:
-            log.warning("transfer.db_update_skipped", error=str(exc))
+                )
+                await db.commit()
+        except DB_ERRORS as exc:
+            # The transfer itself already happened; only the bookkeeping failed.
+            _log_db_failure("crm", "record_warm_transfer", exc)
 
     log.info("call.warm_transfer", call_sid=call_sid, transfer_status=result["transfer_status"])
     return result

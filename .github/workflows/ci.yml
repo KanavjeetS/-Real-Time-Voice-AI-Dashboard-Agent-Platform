@@ -38,8 +38,17 @@ jobs:
       - name: Mypy strict check
         run: uv run python -m mypy --strict backend simulator tests evals scripts/demo.py
 
-      - name: Run pytest suite
-        run: uv run python -m pytest -q
+      - name: Run pytest suite with coverage gate
+        # fail_under lives in [tool.coverage.report] in pyproject.toml.
+        run: uv run python -m pytest -q --cov --cov-report=term --cov-report=xml:coverage.xml
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: coverage.xml
+          if-no-files-found: ignore
 
       - name: Dependency vulnerability audit (pip-audit)
         run: uv run python -m pip_audit

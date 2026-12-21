@@ -21,6 +21,7 @@ from typing import Any, Protocol, cast
 import structlog
 
 from app.core.config import settings
+from app.core.errors import record_dependency_failure
 from app.services.providers_offline import OfflineTTS
 from app.utils.voice import split_sentences
 
@@ -143,7 +144,15 @@ class TTSService:
                     lambda: cls._synthesize_kokoro_sync(text, voice),
                 )
         except Exception as exc:
-            log.error("tts.synthesize_failed", provider=provider, error=str(exc))
+            # Provider boundary: a TTS engine failure must degrade the turn, not drop the call.
+            record_dependency_failure("tts", provider)
+            log.error(
+                "tts.synthesize_failed",
+                provider=provider,
+                error_type=type(exc).__name__,
+                error=str(exc),
+                exc_info=True,
+            )
             if not settings.is_production:
                 audio_bytes = await OfflineTTS.synthesize(text, language=language)
             else:

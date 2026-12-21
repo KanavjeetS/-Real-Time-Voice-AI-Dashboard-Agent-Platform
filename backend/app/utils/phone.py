@@ -10,6 +10,7 @@ from app.core.config import settings
 # Indian mobile: 10 digits, starts 6-9
 _IN_MOBILE = re.compile(r"^[6-9]\d{9}$")
 _IST_OFFSET = timedelta(hours=5, minutes=30)
+_E164_DIGITS = re.compile(r"^[1-9]\d{9,14}$")
 
 
 def normalize_phone_e164(raw: str, default_region: str = "IN") -> str:
@@ -29,7 +30,8 @@ def normalize_phone_e164(raw: str, default_region: str = "IN") -> str:
 
     if s.startswith("+"):
         digits = re.sub(r"\D", "", s)
-        if len(digits) < 10:
+        # E.164: country code never starts with 0 and the whole number is at most 15 digits.
+        if not _E164_DIGITS.match(digits):
             raise ValueError("Invalid phone number")
         if digits.startswith("91") and (len(digits) != 12 or not _IN_MOBILE.match(digits[2:])):
             raise ValueError(

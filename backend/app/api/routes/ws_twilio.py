@@ -27,6 +27,7 @@ from app.conversation.memory import MemoryStore
 from app.conversation.orchestrator import ConversationOrchestrator
 from app.conversation.tools import trigger_warm_transfer
 from app.core.config import settings
+from app.core.errors import CRMUnavailableError
 from app.core.security import redact_and_truncate, verify_stream_token
 from app.observability.latency import LatencyAggregator, TurnLatency, record_barge_in_stop
 from app.observability.tracing import bind_call_context, clear_call_context
@@ -214,10 +215,18 @@ async def _handle_call(
                 phone=session.phone_number,
                 agent_id=agent_id,
             )
-            with contextlib.suppress(Exception):
+            # The CRM is best-effort for a live call: when it is down the caller still gets the
+            # default agent, and the failure is logged and counted by CRMService.
+            try:
                 await CRMService.create_call_record(session)
+            except CRMUnavailableError:
+                log.warning("call.crm_record_degraded", call_sid=call_sid)
 
-            agent = await CRMService.get_agent(agent_id)
+            try:
+                agent = await CRMService.get_agent(agent_id)
+            except CRMUnavailableError:
+                log.warning("call.agent_lookup_degraded", call_sid=call_sid, agent_id=agent_id)
+                agent = None
             if agent:
                 session.system_prompt = str(agent.get("system_prompt") or DEFAULT_SYSTEM_PROMPT)
                 session.escalation_number = (
@@ -395,7 +404,7 @@ async def _execute_turn_pipeline(
     session.turn_index += 1
 
     save_task = asyncio.create_task(
-        CRMService.save_turn(
+        _persist_turn(
             session,
             cleaned,
             response_text,
@@ -428,6 +437,24 @@ async def _execute_turn_pipeline(
         await asyncio.sleep(0.1 if session.chunk_pace_sec < 0.01 else 1.5)
         with contextlib.suppress(Exception):
             await websocket.close(code=1000)
+
+
+async def _persist_turn(
+    session: CallSession,
+    user_text: str,
+    agent_text: str,
+    language: str,
+    latency_ms: int,
+    *,
+    turn_index: int,
+) -> None:
+    """Persist one turn without letting a CRM outage surface inside the media loop."""
+    try:
+        await CRMService.save_turn(
+            session, user_text, agent_text, language, latency_ms, turn_index=turn_index
+        )
+    except CRMUnavailableError:
+        log.warning("turn.persist_degraded", call_sid=session.call_sid, turn_index=turn_index)
 
 
 async def _process_utterance(
@@ -559,7 +586,8 @@ async def _generate_and_send_tts(
     except asyncio.CancelledError:
         session.tts_playing = False
         raise
-    except Exception as exc:
+    except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+        # Twilio hung up or the socket closed mid-playback.
         log.warning("tts.stream_interrupted", call_sid=session.call_sid, error=str(exc))
     finally:
         session.tts_playing = False
@@ -581,7 +609,10 @@ async def _finalize_call(session: CallSession) -> None:
             await bg
     if session.stt_stream is not None:
         await session.stt_stream.close()
-    await CRMService.finalize_call(session)
+    try:
+        await CRMService.finalize_call(session)
+    except CRMUnavailableError:
+        log.warning("call.finalize_degraded", call_sid=session.call_sid)
     await MemoryStore.delete(session.call_sid)
     if session.call_db_id is not None:
         await enqueue(

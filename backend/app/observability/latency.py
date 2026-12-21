@@ -46,6 +46,11 @@ RATE_LIMIT_DROPPED = Counter(
     "Total requests dropped by rate limiter",
     labelnames=("scope",),
 )
+DEPENDENCY_FAILURES = Counter(
+    "vahanai_dependency_failures_total",
+    "Failed calls to external dependencies (crm, dnc, redis, slack, twilio)",
+    labelnames=("dependency", "operation"),
+)
 
 
 @dataclass

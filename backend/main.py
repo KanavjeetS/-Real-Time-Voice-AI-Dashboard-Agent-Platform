@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.api.routes import (
     agents,
@@ -30,6 +31,7 @@ from app.api.routes import (
     ws_twilio,
 )
 from app.core.config import settings
+from app.core.errors import DependencyUnavailableError, record_dependency_failure
 from app.core.logging import configure_logging
 from app.core.security import redact_pii
 from app.db.redis_client import close_redis
@@ -101,6 +103,62 @@ async def _validation_error_handler(
     return JSONResponse(
         status_code=422,
         content={"error": "validation_error", "detail": safe_detail, "request_id": req_id},
+    )
+
+
+@app.exception_handler(DependencyUnavailableError)
+async def _dependency_unavailable_handler(
+    request: Request,
+    exc: DependencyUnavailableError,
+) -> JSONResponse:
+    """Map typed dependency outages (CRM, DNC registry) to 503 with Retry-After."""
+    req_id = getattr(request.state, "request_id", "-")
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": "dependency_unavailable",
+            "dependency": exc.dependency,
+            "detail": f"{exc.dependency} is temporarily unavailable; retry shortly.",
+            "request_id": req_id,
+        },
+        headers={"Retry-After": "30"},
+    )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def _database_error_handler(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    """Last-resort mapping for database errors raised directly from route handlers.
+
+    Driver messages can contain SQL and connection details, so they are logged server-side
+    and never returned to the client.
+    """
+    req_id = getattr(request.state, "request_id", "-")
+    if isinstance(exc, IntegrityError):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "error": "conflict",
+                "detail": "The change conflicts with existing data.",
+                "request_id": req_id,
+            },
+        )
+    record_dependency_failure("crm", "route_query")
+    log.error(
+        "db.route_error",
+        path=request.url.path,
+        error_type=type(exc).__name__,
+        error=str(exc),
+        request_id=req_id,
+    )
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": "dependency_unavailable",
+            "dependency": "crm",
+            "detail": "crm is temporarily unavailable; retry shortly.",
+            "request_id": req_id,
+        },
+        headers={"Retry-After": "30"},
     )
 
 

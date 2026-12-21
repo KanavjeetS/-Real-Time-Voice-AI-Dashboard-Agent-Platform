@@ -8,6 +8,8 @@ from typing import Any, ClassVar
 
 import structlog
 
+from app.core.errors import REDIS_ERRORS, RedisNotConfiguredError, record_dependency_failure
+
 log = structlog.get_logger()
 
 MEMORY_TTL_SECONDS = 3600
@@ -94,8 +96,13 @@ class MemoryStore:
             raw = await redis.get(cls._key(call_sid))
             if raw:
                 return ConversationMemory.from_dict(json.loads(raw))
-        except Exception as exc:
-            log.debug("memory.redis_miss", error=str(exc))
+        except RedisNotConfiguredError:
+            pass  # local-only mode: the in-process dictionary is the source of truth
+        except REDIS_ERRORS as exc:
+            _redis_failure("load", exc)
+        except (ValueError, TypeError) as exc:
+            # Corrupt or schema-incompatible payload: start from the local copy instead.
+            log.warning("memory.redis_payload_invalid", call_sid=call_sid, error=str(exc))
 
         if call_sid in cls._local:
             return cls._local[call_sid]
@@ -115,8 +122,10 @@ class MemoryStore:
                 MEMORY_TTL_SECONDS,
                 json.dumps(memory.to_dict()),
             )
-        except Exception as exc:
-            log.debug("memory.redis_save_skip", error=str(exc))
+        except RedisNotConfiguredError:
+            pass
+        except REDIS_ERRORS as exc:
+            _redis_failure("save", exc)
 
     @classmethod
     async def delete(cls, call_sid: str) -> None:
@@ -126,5 +135,18 @@ class MemoryStore:
 
             redis = await get_redis()
             await redis.delete(cls._key(call_sid))
-        except Exception as exc:
-            log.debug("memory.redis_delete_skip", error=str(exc))
+        except RedisNotConfiguredError:
+            pass
+        except REDIS_ERRORS as exc:
+            _redis_failure("delete", exc)
+
+
+def _redis_failure(operation: str, exc: BaseException) -> None:
+    """Record a Redis outage; memory keeps working from the in-process fallback."""
+    record_dependency_failure("redis", f"memory_{operation}")
+    log.warning(
+        "memory.redis_unavailable",
+        operation=operation,
+        error_type=type(exc).__name__,
+        error=str(exc),
+    )
