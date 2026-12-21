@@ -15,6 +15,7 @@ import httpx
 import structlog
 
 from app.core.config import settings
+from app.core.errors import DB_ERRORS, CRMUnavailableError, record_dependency_failure
 from app.core.security import build_signed_recording_url, redact_and_truncate
 from app.services.defaults import DEFAULT_AGENT, DEFAULT_AGENT_ID
 
@@ -22,10 +23,46 @@ log = structlog.get_logger()
 
 _agent_cache: dict[str, dict[str, Any]] = {}
 
+TWILIO_TO_INTERNAL_STATUS: dict[str, str] = {
+    "queued": "queued",
+    "initiated": "initiated",
+    "ringing": "ringing",
+    "in-progress": "in-progress",
+    "completed": "completed",
+    "busy": "no-answer",
+    "no-answer": "no-answer",
+    "failed": "failed",
+    "canceled": "failed",
+}
+"""Twilio ``CallStatus`` values accepted by the status webhook, mapped to CRM statuses."""
+
 
 def clear_agent_cache() -> None:
     """Clear in-memory agent cache (used in tests and on agent updates)."""
     _agent_cache.clear()
+
+
+def _crm_failure(operation: str, exc: BaseException, **context: Any) -> CRMUnavailableError:  # noqa: ANN401
+    """Log a failed CRM operation once, count it, and build the typed error to raise."""
+    record_dependency_failure("crm", operation)
+    log.error(
+        "crm.operation_failed",
+        operation=operation,
+        error_type=type(exc).__name__,
+        error=str(exc),
+        **context,
+    )
+    return CRMUnavailableError(operation, exc)
+
+
+def _parse_uuid(raw: str | None) -> uuid.UUID | None:
+    """Return ``raw`` as a UUID, or ``None`` when it is not a well-formed UUID string."""
+    if not raw:
+        return None
+    try:
+        return uuid.UUID(str(raw))
+    except ValueError:
+        return None
 
 
 class _AgentRecord(Protocol):
@@ -92,72 +129,74 @@ class CRMService:
         if not settings.db_configured:
             return None
 
+        agent_uuid = _parse_uuid(agent_id)
+        if agent_uuid is None:
+            return None
+
+        from sqlalchemy import select
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Agent
+
+        if AsyncSessionLocal is None:
+            return None
+
         try:
-            from sqlalchemy import select
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Agent
-
-            if AsyncSessionLocal is None:
-                return None
-
             async with AsyncSessionLocal() as db:
-                result = await db.execute(select(Agent).where(Agent.id == uuid.UUID(agent_id)))
+                result = await db.execute(select(Agent).where(Agent.id == agent_uuid))
                 agent = result.scalar_one_or_none()
-                if agent is not None:
-                    data = cls._agent_to_dict(agent)
-                    _agent_cache[agent_id] = data
-                    return data
-        except Exception as exc:
-            log.error("crm.get_agent_error", error=str(exc))
-        return None
+        except DB_ERRORS as exc:
+            raise _crm_failure("get_agent", exc) from exc
+        if agent is None:
+            return None
+        data = cls._agent_to_dict(agent)
+        _agent_cache[agent_id] = data
+        return data
 
     @classmethod
     async def get_all_agents(cls, tenant_id: str | None = None) -> list[dict[str, Any]]:
         """Fetch all active agents (optionally filtered by ``tenant_id``)."""
         if not settings.db_configured:
             return [dict(DEFAULT_AGENT)]
+
+        from sqlalchemy import select
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Agent
+
+        if AsyncSessionLocal is None:
+            return [dict(DEFAULT_AGENT)]
+
         try:
-            from sqlalchemy import select
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Agent
-
-            if AsyncSessionLocal is None:
-                return [dict(DEFAULT_AGENT)]
-
             async with AsyncSessionLocal() as db:
                 stmt = select(Agent).where(Agent.is_active.is_(True))
                 if tenant_id:
                     stmt = stmt.where(Agent.tenant_id == tenant_id)
                 result = await db.execute(stmt)
                 agents = result.scalars().all()
-                if not agents:
-                    return [dict(DEFAULT_AGENT)]
-                return [cls._agent_to_dict(a) for a in agents]
-        except Exception as exc:
-            log.error("crm.get_agents_error", error=str(exc))
+        except DB_ERRORS as exc:
+            raise _crm_failure("get_all_agents", exc) from exc
+        if not agents:
             return [dict(DEFAULT_AGENT)]
+        return [cls._agent_to_dict(a) for a in agents]
 
     @classmethod
     async def create_call_record(cls, session: _CallSessionLike) -> None:
         """Create initial call record in DB."""
         if not settings.db_configured:
             return
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Call
+
+        if AsyncSessionLocal is None:
+            return
+
+        agent_uuid: uuid.UUID | None = None
+        if session.agent_id and session.agent_id != DEFAULT_AGENT_ID:
+            agent_uuid = _parse_uuid(session.agent_id)
         try:
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call
-
-            if AsyncSessionLocal is None:
-                return
-
             async with AsyncSessionLocal() as db:
-                agent_uuid: uuid.UUID | None = None
-                if session.agent_id and session.agent_id != DEFAULT_AGENT_ID:
-                    try:
-                        agent_uuid = uuid.UUID(str(session.agent_id))
-                    except ValueError:
-                        agent_uuid = None
                 call = Call(
                     call_sid=session.call_sid,
                     agent_id=agent_uuid,
@@ -169,10 +208,10 @@ class CRMService:
                 )
                 db.add(call)
                 await db.commit()
-                session.call_db_id = call.id
-                log.info("crm.call_created", call_sid=session.call_sid)
-        except Exception as exc:
-            log.error("crm.create_call_error", error=str(exc))
+        except DB_ERRORS as exc:
+            raise _crm_failure("create_call_record", exc, call_sid=session.call_sid) from exc
+        session.call_db_id = call.id
+        log.info("crm.call_created", call_sid=session.call_sid)
 
     @classmethod
     async def save_turn(
@@ -187,14 +226,15 @@ class CRMService:
         """Save a conversation turn (user + agent) to DB."""
         if not settings.db_configured or not getattr(session, "call_db_id", None):
             return
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import CallTurn
+
+        if AsyncSessionLocal is None:
+            return
+
+        ti = turn_index if turn_index is not None else int(session.turn_index)
         try:
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import CallTurn
-
-            if AsyncSessionLocal is None:
-                return
-
-            ti = turn_index if turn_index is not None else int(session.turn_index)
             async with AsyncSessionLocal() as db:
                 db.add(
                     CallTurn(
@@ -219,60 +259,57 @@ class CRMService:
                     )
                 )
                 await db.commit()
-        except Exception as exc:
-            log.error("crm.save_turn_error", error=str(exc))
+        except DB_ERRORS as exc:
+            raise _crm_failure("save_turn", exc, call_sid=session.call_sid, turn_index=ti) from exc
 
     @classmethod
     async def update_call_status(cls, call_sid: str, status: str) -> None:
         """Update call status from Twilio status callback."""
         if not settings.db_configured or not call_sid:
             return
+
+        from sqlalchemy import update
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Call
+
+        if AsyncSessionLocal is None:
+            return
+
+        internal_status = TWILIO_TO_INTERNAL_STATUS.get(status)
+        if internal_status is None:
+            log.warning("crm.unknown_call_status_ignored", call_sid=call_sid, status=status[:32])
+            return
         try:
-            from sqlalchemy import update
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call
-
-            if AsyncSessionLocal is None:
-                return
-
-            twilio_to_internal = {
-                "completed": "completed",
-                "busy": "no-answer",
-                "no-answer": "no-answer",
-                "failed": "failed",
-                "canceled": "failed",
-            }
-            internal_status = twilio_to_internal.get(status, status)
-
             async with AsyncSessionLocal() as db:
                 await db.execute(
                     update(Call).where(Call.call_sid == call_sid).values(status=internal_status)
                 )
                 await db.commit()
-        except Exception as exc:
-            log.error("crm.update_status_error", error=str(exc))
+        except DB_ERRORS as exc:
+            raise _crm_failure("update_call_status", exc, call_sid=call_sid) from exc
 
     @classmethod
     async def finalize_call(cls, session: _CallSessionLike) -> None:
         """Update call record with final status, duration, and CRM lead outcome."""
         if not settings.db_configured or not getattr(session, "call_db_id", None):
             return
+
+        from sqlalchemy import update
+
+        from app.conversation.tools import update_crm_outcome
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Call
+
+        if AsyncSessionLocal is None:
+            return
+
+        duration = int(time.monotonic() - session.call_start_time)
+        lead_score = getattr(session, "lead_score", None)
+        sentiment = float(lead_score) if lead_score is not None else None
+        follow_up_action = getattr(session, "follow_up_action", "continue")
+
         try:
-            from sqlalchemy import update
-
-            from app.conversation.tools import update_crm_outcome
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call
-
-            if AsyncSessionLocal is None:
-                return
-
-            duration = int(time.monotonic() - session.call_start_time)
-            lead_score = getattr(session, "lead_score", None)
-            sentiment = float(lead_score) if lead_score is not None else None
-            follow_up_action = getattr(session, "follow_up_action", "continue")
-
             async with AsyncSessionLocal() as db:
                 await db.execute(
                     update(Call)
@@ -288,22 +325,22 @@ class CRMService:
                     )
                 )
                 await db.commit()
+        except DB_ERRORS as exc:
+            raise _crm_failure("finalize_call", exc, call_sid=session.call_sid) from exc
 
-            await update_crm_outcome(
-                phone=session.phone_number,
-                call_sid=session.call_sid,
-                intent=session.current_intent,
-                follow_up_action=follow_up_action,
-            )
-            log.info(
-                "crm.call_finalized",
-                call_sid=session.call_sid,
-                duration_s=duration,
-                intent=session.current_intent,
-                lead_score=lead_score,
-            )
-        except Exception as exc:
-            log.error("crm.finalize_error", error=str(exc))
+        await update_crm_outcome(
+            phone=session.phone_number,
+            call_sid=session.call_sid,
+            intent=session.current_intent,
+            follow_up_action=follow_up_action,
+        )
+        log.info(
+            "crm.call_finalized",
+            call_sid=session.call_sid,
+            duration_s=duration,
+            intent=session.current_intent,
+            lead_score=lead_score,
+        )
 
     @classmethod
     async def generate_and_store_summary(
@@ -313,22 +350,24 @@ class CRMService:
         language: str = "en",
     ) -> dict[str, Any] | None:
         """Generate transcript-verified LLM call summary and persist to CRM."""
-        if not settings.db_configured or not call_db_id:
+        call_uuid = _parse_uuid(call_db_id)
+        if not settings.db_configured or call_uuid is None:
             return None
+
+        from sqlalchemy import select, update
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Call, CallTurn
+        from app.services.llm import LLMService
+
+        if AsyncSessionLocal is None:
+            return None
+
         try:
-            from sqlalchemy import select, update
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call, CallTurn
-            from app.services.llm import LLMService
-
-            if AsyncSessionLocal is None:
-                return None
-
             async with AsyncSessionLocal() as db:
                 turns = await db.execute(
                     select(CallTurn)
-                    .where(CallTurn.call_id == uuid.UUID(call_db_id))
+                    .where(CallTurn.call_id == call_uuid)
                     .order_by(CallTurn.turn_index)
                 )
                 lines = [f"{t.speaker.upper()}: {t.transcript}" for t in turns.scalars().all()]
@@ -338,19 +377,15 @@ class CRMService:
                 if summary_text:
                     await db.execute(
                         update(Call)
-                        .where(Call.id == uuid.UUID(call_db_id))
+                        .where(Call.id == call_uuid)
                         .values(summary=summary_text, summary_verified=is_verified)
                     )
                     await db.commit()
-                    log.info(
-                        "crm.summary_stored",
-                        call_sid=call_sid,
-                        verified=is_verified,
-                    )
-                return verified_res
-        except Exception as exc:
-            log.error("crm.summary_error", error=str(exc))
-            return None
+        except DB_ERRORS as exc:
+            raise _crm_failure("generate_and_store_summary", exc, call_sid=call_sid) from exc
+        if summary_text:
+            log.info("crm.summary_stored", call_sid=call_sid, verified=is_verified)
+        return verified_res
 
     @classmethod
     async def update_lead_score(
@@ -360,26 +395,28 @@ class CRMService:
         intent: str | None,
     ) -> None:
         """Persist final lead score and intent to Call."""
-        if not settings.db_configured or not call_db_id:
+        call_uuid = _parse_uuid(call_db_id)
+        if not settings.db_configured or call_uuid is None:
             return
+
+        from sqlalchemy import update
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Call
+
+        if AsyncSessionLocal is None:
+            return
+
         try:
-            from sqlalchemy import update
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call
-
-            if AsyncSessionLocal is None:
-                return
-
             async with AsyncSessionLocal() as db:
                 await db.execute(
                     update(Call)
-                    .where(Call.id == uuid.UUID(call_db_id))
+                    .where(Call.id == call_uuid)
                     .values(intent_label=intent, sentiment_score=lead_score)
                 )
                 await db.commit()
-        except Exception as exc:
-            log.error("crm.lead_score_error", error=str(exc))
+        except DB_ERRORS as exc:
+            raise _crm_failure("update_lead_score", exc) from exc
 
     @classmethod
     async def update_recording(
@@ -399,60 +436,69 @@ class CRMService:
             and not stored_url.startswith("offline://")
         ):
             stored_url = f"{stored_url}.mp3"
+
+        from sqlalchemy import update
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import Call
+
+        if AsyncSessionLocal is None:
+            return
+
         try:
-            from sqlalchemy import update
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import Call
-
-            if AsyncSessionLocal is None:
-                return
-
             async with AsyncSessionLocal() as db:
                 await db.execute(
                     update(Call).where(Call.call_sid == call_sid).values(recording_url=stored_url)
                 )
                 await db.commit()
-        except Exception as exc:
-            log.error("crm.recording_update_error", error=str(exc))
+        except DB_ERRORS as exc:
+            raise _crm_failure("update_recording", exc, call_sid=call_sid) from exc
 
     @classmethod
     async def get_call_turns(cls, call_id: str) -> list[dict[str, Any]]:
-        """Fetch transcript turns for a given call."""
+        """Fetch transcript turns for a given call.
+
+        Raises:
+            ValueError: ``call_id`` is not a UUID.
+            CRMUnavailableError: the database could not be read.
+        """
+        call_uuid = _parse_uuid(call_id)
+        if call_uuid is None:
+            raise ValueError("call_id must be a UUID")
         if not settings.db_configured:
             return []
+
+        from sqlalchemy import select
+
+        from app.db.session import AsyncSessionLocal
+        from app.models.call import CallTurn
+
+        if AsyncSessionLocal is None:
+            return []
+
         try:
-            from sqlalchemy import select
-
-            from app.db.session import AsyncSessionLocal
-            from app.models.call import CallTurn
-
-            if AsyncSessionLocal is None:
-                return []
-
             async with AsyncSessionLocal() as db:
                 result = await db.execute(
                     select(CallTurn)
-                    .where(CallTurn.call_id == uuid.UUID(call_id))
+                    .where(CallTurn.call_id == call_uuid)
                     .order_by(CallTurn.turn_index.asc())
                 )
                 turns = result.scalars().all()
-                return [
-                    {
-                        "turn_index": t.turn_index,
-                        "speaker": t.speaker,
-                        "transcript": t.transcript,
-                        "language": t.language,
-                        "intent": t.intent,
-                        "sentiment": float(t.sentiment) if t.sentiment is not None else None,
-                        "latency_ms": t.latency_ms,
-                        "created_at": t.created_at.isoformat() if t.created_at else None,
-                    }
-                    for t in turns
-                ]
-        except Exception as exc:
-            log.error("crm.get_turns_error", error=str(exc))
-            return []
+        except DB_ERRORS as exc:
+            raise _crm_failure("get_call_turns", exc) from exc
+        return [
+            {
+                "turn_index": t.turn_index,
+                "speaker": t.speaker,
+                "transcript": t.transcript,
+                "language": t.language,
+                "intent": t.intent,
+                "sentiment": float(t.sentiment) if t.sentiment is not None else None,
+                "latency_ms": t.latency_ms,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+            }
+            for t in turns
+        ]
 
     @classmethod
     async def send_slack_alert(
@@ -460,34 +506,46 @@ class CRMService:
         session: _CallSessionLike | Any,  # noqa: ANN401
         transcript: str,
         intent: str,
-    ) -> None:
-        """Send redacted Slack webhook for high-value intent during call."""
+    ) -> bool:
+        """Send a redacted Slack webhook for a high-value intent.
+
+        Returns ``True`` when Slack accepted the message, ``False`` when alerts are disabled
+        or delivery failed (the failure is logged and counted, never raised into the call).
+        """
         if not settings.SLACK_WEBHOOK_URL:
-            return
+            return False
+        preview = redact_and_truncate(transcript, max_chars=180)
+        message = {
+            "text": f"Hot Lead Alert — {intent.upper()}",
+            "blocks": [
+                {
+                    "type": "section",
+                    "text": {
+                        "type": "mrkdwn",
+                        "text": (
+                            f"*Intent:* `{intent}`\n"
+                            f"*Transcript:* _{preview}_\n"
+                            f"*Language:* {session.detected_language}\n"
+                            f"*Call SID:* `{session.call_sid}`"
+                        ),
+                    },
+                }
+            ],
+        }
         try:
-            preview = redact_and_truncate(transcript, max_chars=180)
-            message = {
-                "text": f"Hot Lead Alert — {intent.upper()}",
-                "blocks": [
-                    {
-                        "type": "section",
-                        "text": {
-                            "type": "mrkdwn",
-                            "text": (
-                                f"*Intent:* `{intent}`\n"
-                                f"*Transcript:* _{preview}_\n"
-                                f"*Language:* {session.detected_language}\n"
-                                f"*Call SID:* `{session.call_sid}`"
-                            ),
-                        },
-                    }
-                ],
-            }
             async with httpx.AsyncClient(timeout=5.0) as client:
                 resp = await client.post(settings.SLACK_WEBHOOK_URL, json=message)
-                log.info("slack.alert_sent", status=resp.status_code, intent=intent)
-        except Exception as exc:
-            log.error("slack.alert_error", error=str(exc))
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            record_dependency_failure("slack", "send_alert")
+            log.error("slack.alert_rejected", status=exc.response.status_code, intent=intent)
+            return False
+        except httpx.HTTPError as exc:
+            record_dependency_failure("slack", "send_alert")
+            log.error("slack.alert_error", error_type=type(exc).__name__, intent=intent)
+            return False
+        log.info("slack.alert_sent", status=resp.status_code, intent=intent)
+        return True
 
     @classmethod
     async def get_dashboard_stats(cls) -> dict[str, Any]:
@@ -595,9 +653,11 @@ class CRMService:
                     "active_calls": 0,
                     "latency": LatencyAggregator.summary(),
                 }
-        except Exception as exc:
-            log.error("crm.stats_error", error=str(exc))
-            return _mock_stats(f"Stats unavailable: {str(exc)[:120]}")
+        except DB_ERRORS as exc:
+            # Dashboard degrades to an explicit empty state instead of a 503 so the UI can
+            # still render live latency metrics; the failure is logged and counted.
+            _crm_failure("get_dashboard_stats", exc)
+            return _mock_stats("CRM database unavailable; showing empty stats")
 
 
 def _mock_stats(warning: str = "Database not configured — showing empty stats") -> dict[str, Any]:

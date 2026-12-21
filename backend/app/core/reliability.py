@@ -159,6 +159,16 @@ class CircuitBreaker:
                 self._opened_at = self._clock()
                 self._set_state_locked(CircuitState.OPEN)
 
+    def record_cancelled(self) -> None:
+        """Release a HALF_OPEN probe slot for a call that was cancelled by the caller.
+
+        Cancellation (e.g. barge-in aborting an in-flight LLM request) says nothing about the
+        dependency's health, so it must neither count as a failure nor as a success.
+        """
+        with self._lock:
+            if self._state == CircuitState.HALF_OPEN:
+                self._half_open_inflight = max(0, self._half_open_inflight - 1)
+
     def reset(self) -> None:
         """Reset breaker back to CLOSED."""
         with self._lock:
@@ -241,6 +251,10 @@ async def execute_with_reliability[T](
             last_exc = timeout_exc
             if attempt >= retry_policy.max_attempts or not isinstance(timeout_exc, retry_on):
                 raise timeout_exc from exc
+        except asyncio.CancelledError:
+            if circuit_breaker is not None:
+                circuit_breaker.record_cancelled()
+            raise
         except BaseException as exc:
             if circuit_breaker is not None:
                 circuit_breaker.record_failure()

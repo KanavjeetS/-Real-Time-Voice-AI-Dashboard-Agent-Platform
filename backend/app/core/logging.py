@@ -30,22 +30,26 @@ def configure_logging() -> None:
     """Configure structlog with mandatory PII/secret redaction."""
     log_level = getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO)
 
-    renderer: structlog.types.Processor = (
-        structlog.processors.JSONRenderer()
-        if settings.is_production
-        else structlog.dev.ConsoleRenderer(colors=True)
-    )
-
-    structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,
-            structlog.processors.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.processors.StackInfoRenderer(),
+    processors: list[structlog.types.Processor] = [
+        structlog.contextvars.merge_contextvars,
+        structlog.processors.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        structlog.processors.StackInfoRenderer(),
+    ]
+    if settings.is_production:
+        # JSON logs need the traceback rendered to a string field before serialisation.
+        processors += [
             structlog.processors.format_exc_info,
             _redact_pii_processor,
-            renderer,
-        ],
+            structlog.processors.JSONRenderer(),
+        ]
+    else:
+        # ConsoleRenderer formats exc_info itself; adding format_exc_info as well makes
+        # structlog warn on every logged exception.
+        processors += [_redact_pii_processor, structlog.dev.ConsoleRenderer(colors=True)]
+
+    structlog.configure(
+        processors=processors,
         wrapper_class=structlog.make_filtering_bound_logger(log_level),
         context_class=dict,
         logger_factory=structlog.PrintLoggerFactory(),

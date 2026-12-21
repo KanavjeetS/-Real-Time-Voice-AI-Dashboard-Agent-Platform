@@ -69,7 +69,7 @@ line-length = 100
 src = ["backend", "simulator", "tests", "evals", "scripts"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "ASYNC", "RUF"]
+select = ["E", "F", "I", "UP", "B", "BLE", "SIM", "ANN", "S", "ASYNC", "RUF"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Form"]

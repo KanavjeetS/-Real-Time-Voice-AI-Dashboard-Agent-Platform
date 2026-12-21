@@ -14,6 +14,7 @@ from typing import Any, cast
 import structlog
 
 from app.core.config import settings
+from app.core.errors import LLM_PROVIDER_ERRORS, record_dependency_failure
 from app.core.reliability import RetryPolicy, execute_with_reliability, llm_circuit_breaker
 from app.services.providers_offline import OfflineLLM
 from app.utils.voice import truncate_for_voice
@@ -207,8 +208,11 @@ Language: {language}"""
                 except (ValueError, IndexError):
                     pass
             return label, confidence
-        except Exception as exc:
-            log.warning("llm.intent_confidence_fallback", error=str(exc))
+        except LLM_PROVIDER_ERRORS as exc:
+            record_dependency_failure("llm", "classify_intent_with_confidence")
+            log.warning(
+                "llm.intent_confidence_fallback", error_type=type(exc).__name__, error=str(exc)
+            )
             label = await cls._classify_intent(user_text, language)
             return label, 0.65
 
@@ -307,11 +311,14 @@ Transcript:
             except TimeoutError as exc:
                 log.error("llm.timeout", attempt=attempt)
                 last_error = exc
-            except Exception as exc:
-                log.error("llm.error", error=str(exc), attempt=attempt)
+            except LLM_PROVIDER_ERRORS as exc:
+                log.error(
+                    "llm.error", error_type=type(exc).__name__, error=str(exc), attempt=attempt
+                )
                 last_error = exc
                 break
 
+        record_dependency_failure("llm", "generate")
         log.error("llm.failed_all_retries", error=str(last_error))
         return "I apologize, I'm having a technical issue. Could you please hold for a moment?"
 
@@ -351,7 +358,9 @@ Transcript:
             )
             label = str(response.choices[0].message.content or "").strip().lower()
             return label if label in INTENT_LABELS else "neutral"
-        except Exception:
+        except LLM_PROVIDER_ERRORS as exc:
+            record_dependency_failure("llm", "classify_intent")
+            log.warning("llm.intent_fallback_neutral", error_type=type(exc).__name__)
             return "neutral"
 
     @classmethod

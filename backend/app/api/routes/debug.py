@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.config import settings
 from app.core.security import AuthPrincipal, require_viewer, sanitize_input_text
@@ -66,7 +66,10 @@ async def tts_test(
     """Test TTS pipeline — returns audio length."""
     from app.services.tts import TTSService
 
-    cleaned = sanitize_input_text(text, max_length=settings.MAX_TEXT_LENGTH)
+    try:
+        cleaned = sanitize_input_text(text, max_length=settings.MAX_TEXT_LENGTH)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     audio_bytes = await TTSService.synthesize(cleaned, language="en")
     return {
         "status": "ok",

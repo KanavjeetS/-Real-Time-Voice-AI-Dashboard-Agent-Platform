@@ -325,7 +325,7 @@ async def run_single_ws_call(
                 recv_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await recv_task
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - harness boundary: record the failure per scenario
         result.error = str(exc)
 
     result.duration_ms = int((time.monotonic() - start) * 1000)

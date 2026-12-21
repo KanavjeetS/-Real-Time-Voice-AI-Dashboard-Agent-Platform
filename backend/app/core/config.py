@@ -126,6 +126,8 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SECRET_KEY (at least 16 characters) must be configured when APP_ENV=production"
             )
+        if self.is_production and not self.AUTH_ENABLED:
+            raise ValueError("AUTH_ENABLED=false is not allowed when APP_ENV=production")
         if self.CALLING_HOURS_END_IST <= self.CALLING_HOURS_START_IST:
             raise ValueError("CALLING_HOURS_END_IST must be greater than CALLING_HOURS_START_IST")
         return self

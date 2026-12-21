@@ -11,6 +11,7 @@ from typing import Any, Protocol, cast
 import structlog
 
 from app.core.config import settings
+from app.core.errors import LLM_PROVIDER_ERRORS, record_dependency_failure
 from app.core.reliability import RetryPolicy, execute_with_reliability, stt_circuit_breaker
 from app.services.providers_offline import OfflineSTT
 from app.utils.audio import pcm16_to_wav
@@ -166,8 +167,9 @@ class STTService:
                 "language": language,
                 "confidence": 1.0,
             }
-        except Exception as exc:
-            log.error("stt.groq_error", error=str(exc))
+        except LLM_PROVIDER_ERRORS as exc:
+            record_dependency_failure("stt", "groq_transcribe")
+            log.error("stt.groq_error", error_type=type(exc).__name__, error=str(exc))
             return {"transcript": "", "language": "en", "confidence": 0.0}
 
     @classmethod
@@ -201,6 +203,7 @@ class STTService:
 
         try:
             return await loop.run_in_executor(_get_executor(), _run)
-        except Exception as exc:
-            log.error("stt.local_error", error=str(exc))
+        except Exception as exc:  # noqa: BLE001 - faster-whisper/ctranslate2 raise untyped errors
+            record_dependency_failure("stt", "local_transcribe")
+            log.error("stt.local_error", error_type=type(exc).__name__, error=str(exc))
             return {"transcript": "", "language": "en", "confidence": 0.0}

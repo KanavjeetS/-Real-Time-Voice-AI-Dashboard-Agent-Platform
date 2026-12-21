@@ -6,7 +6,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import settings
 from app.core.security import (
@@ -17,8 +17,16 @@ from app.core.security import (
     sanitize_input_text,
 )
 from app.services.crm import CRMService, clear_agent_cache
+from app.utils.phone import normalize_phone_e164
 
 router = APIRouter()
+
+
+def _optional_e164(value: str | None) -> str | None:
+    """Normalise an optional dialable number; an empty string clears the field."""
+    if value is None or not value.strip():
+        return value if value is None else ""
+    return normalize_phone_e164(value, default_region=settings.DEFAULT_PHONE_REGION)
 
 
 class AgentCreate(BaseModel):
@@ -37,6 +45,12 @@ class AgentCreate(BaseModel):
     greeting_en: str | None = Field(default=None, max_length=500)
     greeting_hi: str | None = Field(default=None, max_length=500)
 
+    @field_validator("phone_number", "escalation_number")
+    @classmethod
+    def _validate_numbers(cls, value: str | None) -> str | None:
+        # escalation_number is dialed verbatim inside TwiML <Dial>, so it must be E.164.
+        return _optional_e164(value)
+
 
 class AgentUpdate(BaseModel):
     """Partial update payload for multi-tenant voice agent profiles."""
@@ -53,6 +67,12 @@ class AgentUpdate(BaseModel):
     greeting_en: str | None = Field(default=None, max_length=500)
     greeting_hi: str | None = Field(default=None, max_length=500)
     is_active: bool | None = None
+
+    @field_validator("phone_number", "escalation_number")
+    @classmethod
+    def _validate_numbers(cls, value: str | None) -> str | None:
+        # escalation_number is dialed verbatim inside TwiML <Dial>, so it must be E.164.
+        return _optional_e164(value)
 
 
 @router.get("/agents")
@@ -111,8 +131,8 @@ async def create_agent(
             voice_english=req.voice_english,
             voice_hindi=req.voice_hindi,
             language_mode=req.language_mode,
-            phone_number=req.phone_number,
-            escalation_number=req.escalation_number,
+            phone_number=req.phone_number or None,
+            escalation_number=req.escalation_number or None,
             api_key_hash=hash_api_key(req.api_key) if req.api_key else None,
             greeting_en=req.greeting_en,
             greeting_hi=req.greeting_hi,
@@ -173,9 +193,9 @@ async def update_agent(
         if req.language_mode is not None:
             agent.language_mode = req.language_mode
         if req.phone_number is not None:
-            agent.phone_number = req.phone_number
+            agent.phone_number = req.phone_number or None
         if req.escalation_number is not None:
-            agent.escalation_number = req.escalation_number
+            agent.escalation_number = req.escalation_number or None
         if req.api_key is not None:
             agent.api_key_hash = hash_api_key(req.api_key) if req.api_key else None
         if req.greeting_en is not None:
