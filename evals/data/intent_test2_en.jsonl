@@ -1,0 +1,79 @@
+{"id": "test2_001", "text": "Yes, I am interested in a personal loan", "language": "en", "label": "interested"}
+{"id": "test2_002", "text": "Sounds good, please tell me more about the loan", "language": "en", "label": "interested"}
+{"id": "test2_003", "text": "I would like to apply for a loan", "language": "en", "label": "interested"}
+{"id": "test2_004", "text": "Yes please, go ahead with the loan details", "language": "en", "label": "interested"}
+{"id": "test2_005", "text": "I am open to a home loan, what are the options", "language": "en", "label": "interested"}
+{"id": "test2_006", "text": "I want to take a loan for my car", "language": "en", "label": "interested"}
+{"id": "test2_007", "text": "Okay I am keen on the loan offer", "language": "en", "label": "interested"}
+{"id": "test2_008", "text": "Yes I need a loan for my education", "language": "en", "label": "interested"}
+{"id": "test2_009", "text": "I need a loan of 5 lakh", "language": "en", "label": "interested"}
+{"id": "test2_010", "text": "I want an eight lakh personal loan", "language": "en", "label": "interested"}
+{"id": "test2_011", "text": "Looking for a loan of three lakh", "language": "en", "label": "interested"}
+{"id": "test2_012", "text": "I need a loan of 9 lakh", "language": "en", "label": "interested"}
+{"id": "test2_013", "text": "Can you arrange a loan of seven lakh rupees", "language": "en", "label": "interested"}
+{"id": "test2_014", "text": "I do not understand what you are offering", "language": "en", "label": "confused"}
+{"id": "test2_015", "text": "Can you explain how this loan works", "language": "en", "label": "confused"}
+{"id": "test2_016", "text": "What exactly is this offer about", "language": "en", "label": "confused"}
+{"id": "test2_017", "text": "Sorry, I did not catch that, please say again", "language": "en", "label": "confused"}
+{"id": "test2_018", "text": "I am confused about the repayment terms", "language": "en", "label": "confused"}
+{"id": "test2_019", "text": "Could you clarify the eligibility", "language": "en", "label": "confused"}
+{"id": "test2_020", "text": "What is the monthly installment going to be", "language": "en", "label": "confused"}
+{"id": "test2_021", "text": "I am not clear what you mean by processing", "language": "en", "label": "confused"}
+{"id": "test2_022", "text": "This is harassment, stop it now", "language": "en", "label": "angry"}
+{"id": "test2_023", "text": "I am furious that you keep calling me", "language": "en", "label": "angry"}
+{"id": "test2_024", "text": "You are wasting my time, this is ridiculous", "language": "en", "label": "angry"}
+{"id": "test2_025", "text": "How dare you call me at this hour", "language": "en", "label": "angry"}
+{"id": "test2_026", "text": "This is a terrible service and I am annoyed", "language": "en", "label": "angry"}
+{"id": "test2_027", "text": "Stop bothering me, I am really upset", "language": "en", "label": "angry"}
+{"id": "test2_028", "text": "I will complain to the authorities about this", "language": "en", "label": "angry"}
+{"id": "test2_029", "text": "You people are useless and rude", "language": "en", "label": "angry"}
+{"id": "test2_030", "text": "You called the wrong number", "language": "en", "label": "spam_invalid"}
+{"id": "test2_031", "text": "This is a scam call", "language": "en", "label": "spam_invalid"}
+{"id": "test2_032", "text": "I am not the person you want, wrong contact", "language": "en", "label": "spam_invalid"}
+{"id": "test2_033", "text": "I am a child, I am only twelve", "language": "en", "label": "spam_invalid"}
+{"id": "test2_034", "text": "This is a fake offer, fraud", "language": "en", "label": "spam_invalid"}
+{"id": "test2_035", "text": "I do not have any loan account with you", "language": "en", "label": "spam_invalid"}
+{"id": "test2_036", "text": "This is a robocall, nobody is here", "language": "en", "label": "spam_invalid"}
+{"id": "test2_037", "text": "This is the wrong person, not me", "language": "en", "label": "spam_invalid"}
+{"id": "test2_038", "text": "Can you ring me again tomorrow morning", "language": "en", "label": "callback"}
+{"id": "test2_039", "text": "Please call me after lunch", "language": "en", "label": "callback"}
+{"id": "test2_040", "text": "I am busy now, call me later", "language": "en", "label": "callback"}
+{"id": "test2_041", "text": "Let us talk on Monday", "language": "en", "label": "callback"}
+{"id": "test2_042", "text": "Please try again next Thursday", "language": "en", "label": "callback"}
+{"id": "test2_043", "text": "I will be free after seven tonight", "language": "en", "label": "callback"}
+{"id": "test2_044", "text": "Call me back in the evening", "language": "en", "label": "callback"}
+{"id": "test2_045", "text": "Can we speak another day", "language": "en", "label": "callback"}
+{"id": "test2_046", "text": "No thanks, I do not want a loan", "language": "en", "label": "not_interested"}
+{"id": "test2_047", "text": "I do not need any credit", "language": "en", "label": "not_interested"}
+{"id": "test2_048", "text": "Please do not offer me anything", "language": "en", "label": "not_interested"}
+{"id": "test2_049", "text": "We are fine, no need for loans", "language": "en", "label": "not_interested"}
+{"id": "test2_050", "text": "I have enough money, I am good", "language": "en", "label": "not_interested"}
+{"id": "test2_051", "text": "Don't want this, thanks", "language": "en", "label": "not_interested"}
+{"id": "test2_052", "text": "Stop calling about loans", "language": "en", "label": "not_interested"}
+{"id": "test2_053", "text": "I am not looking for any financing", "language": "en", "label": "not_interested"}
+{"id": "test2_054", "text": "I am not interested, thank you", "language": "en", "label": "not_interested"}
+{"id": "test2_055", "text": "Not interested at all", "language": "en", "label": "not_interested"}
+{"id": "test2_056", "text": "I'm not interested in this offer", "language": "en", "label": "not_interested"}
+{"id": "test2_057", "text": "No I am not interested", "language": "en", "label": "not_interested"}
+{"id": "test2_058", "text": "I have no interest in loans", "language": "en", "label": "not_interested"}
+{"id": "test2_059", "text": "I am not interested in loans right now", "language": "en", "label": "not_interested"}
+{"id": "test2_060", "text": "Honestly I'm not interested", "language": "en", "label": "not_interested"}
+{"id": "test2_061", "text": "That is not something I am interested in", "language": "en", "label": "not_interested"}
+{"id": "test2_062", "text": "I need a loan of 15 lakh for my business", "language": "en", "label": "high_ticket"}
+{"id": "test2_063", "text": "I want to borrow twenty lakh rupees", "language": "en", "label": "high_ticket"}
+{"id": "test2_064", "text": "Can you give me a 25 lakh business loan", "language": "en", "label": "high_ticket"}
+{"id": "test2_065", "text": "I need one crore for my company", "language": "en", "label": "high_ticket"}
+{"id": "test2_066", "text": "We need a loan of forty lakh for expansion", "language": "en", "label": "high_ticket"}
+{"id": "test2_067", "text": "My shop needs funding of twelve lakh", "language": "en", "label": "high_ticket"}
+{"id": "test2_068", "text": "I am looking for a loan of 50 lakh", "language": "en", "label": "high_ticket"}
+{"id": "test2_069", "text": "Approve me for a ten lakh loan", "language": "en", "label": "high_ticket"}
+{"id": "test2_070", "text": "I need a loan of 1.5 crore", "language": "en", "label": "high_ticket"}
+{"id": "test2_071", "text": "I need fifty lakhs for working capital", "language": "en", "label": "high_ticket"}
+{"id": "test2_072", "text": "Hello, who is this", "language": "en", "label": "neutral"}
+{"id": "test2_073", "text": "Hmm", "language": "en", "label": "neutral"}
+{"id": "test2_074", "text": "I can hear you fine", "language": "en", "label": "neutral"}
+{"id": "test2_075", "text": "Okay", "language": "en", "label": "neutral"}
+{"id": "test2_076", "text": "Good morning", "language": "en", "label": "neutral"}
+{"id": "test2_077", "text": "Is the line clear", "language": "en", "label": "neutral"}
+{"id": "test2_078", "text": "What time is it", "language": "en", "label": "neutral"}
+{"id": "test2_079", "text": "I am at the office right now", "language": "en", "label": "neutral"}

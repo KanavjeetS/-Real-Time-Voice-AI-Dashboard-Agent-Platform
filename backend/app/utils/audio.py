@@ -1,4 +1,7 @@
 """Audio helpers for telephony STT/TTS pipelines."""
+
+from __future__ import annotations
+
 import io
 import wave
 

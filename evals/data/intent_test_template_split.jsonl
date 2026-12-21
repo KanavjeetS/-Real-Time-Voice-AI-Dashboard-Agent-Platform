@@ -1,0 +1,71 @@
+{"id": "test_hi_spam_invalid_03", "text": "मैं सार्वजनिक फोन से बात कर रहा हूँ", "language": "hi", "label": "spam_invalid"}
+{"id": "test_hi_interested_01", "text": "EMI संरचना समझाइए", "language": "hi", "label": "interested"}
+{"id": "test_en_spam_invalid_02", "text": "This is a business number not personal", "language": "en", "label": "spam_invalid"}
+{"id": "test_hinglish_high_ticket_01", "text": "Mujhe pachees lakh se adhik ka business expansion loan chahiye", "language": "hinglish", "label": "high_ticket"}
+{"id": "test_hinglish_neutral_02", "text": "Haan main sun raha hoon", "language": "hinglish", "label": "neutral"}
+{"id": "test_hinglish_confused_01", "text": "Sorry main miss kar gaya, phir se bolo", "language": "hinglish", "label": "confused"}
+{"id": "test_hi_confused_02", "text": "पात्रता मानदंड समझ नहीं आए", "language": "hi", "label": "confused"}
+{"id": "test_en_angry_03", "text": "I told you last time not to call", "language": "en", "label": "angry"}
+{"id": "test_hinglish_spam_invalid_03", "text": "Mujhe bilkul pata nahi aap kya baat kar rahe hain", "language": "hinglish", "label": "spam_invalid"}
+{"id": "test_hi_callback_03", "text": "तीन दिन बाद फोन करें", "language": "hi", "label": "callback"}
+{"id": "test_hinglish_interested_01", "text": "Loan ke baare mein aur batao", "language": "hinglish", "label": "interested"}
+{"id": "test_hinglish_angry_01", "text": "Main TRAI mein report karoonga", "language": "hinglish", "label": "angry"}
+{"id": "test_hi_high_ticket_01", "text": "मुझे अपने व्यवसाय के लिए पचास लाख का लोन चाहिए", "language": "hi", "label": "high_ticket"}
+{"id": "test_hinglish_confused_02", "text": "Maine samjha nahi aapne kya kaha", "language": "hinglish", "label": "confused"}
+{"id": "test_hi_spam_invalid_01", "text": "मुझे नहीं पता आप क्या बात कर रहे हैं", "language": "hi", "label": "spam_invalid"}
+{"id": "test_hinglish_high_ticket_03", "text": "Humein apne startup ke liye lagbhag chalees lakh chahiye", "language": "hinglish", "label": "high_ticket"}
+{"id": "test_hi_neutral_03", "text": "समझा, जारी रखिए", "language": "hi", "label": "neutral"}
+{"id": "test_en_interested_02", "text": "What are the interest rates for home loans", "language": "en", "label": "interested"}
+{"id": "test_hi_not_interested_02", "text": "कृपया दोबारा फोन न करें", "language": "hi", "label": "not_interested"}
+{"id": "test_hi_confused_01", "text": "आप किस प्रकार के लोन की बात कर रहे हैं", "language": "hi", "label": "confused"}
+{"id": "test_hi_callback_02", "text": "क्या हम इस कॉल को अगले हफ्ते के लिए पुनर्निर्धारित कर सकते हैं", "language": "hi", "label": "callback"}
+{"id": "test_en_spam_invalid_03", "text": "There is no one by that name here", "language": "en", "label": "spam_invalid"}
+{"id": "test_hinglish_not_interested_01", "text": "Mera pehle se kisi bank mein loan hai", "language": "hinglish", "label": "not_interested"}
+{"id": "test_en_interested_01", "text": "How long does the approval take", "language": "en", "label": "interested"}
+{"id": "test_hi_not_interested_01", "text": "मुझे किसी लोन में कोई रुचि नहीं है", "language": "hi", "label": "not_interested"}
+{"id": "test_en_neutral_01", "text": "Yes I can hear you", "language": "en", "label": "neutral"}
+{"id": "test_en_confused_02", "text": "Who are you calling from", "language": "en", "label": "confused"}
+{"id": "test_hinglish_spam_invalid_02", "text": "Yeh hospital helpline hai personal number nahi", "language": "hinglish", "label": "spam_invalid"}
+{"id": "test_hinglish_neutral_03", "text": "Theek hai sunate hain aapke paas kya hai", "language": "hinglish", "label": "neutral"}
+{"id": "test_hi_angry_01", "text": "मुझे फोन करना बंद करो मैं बहुत व्यस्त हूँ", "language": "hi", "label": "angry"}
+{"id": "test_hinglish_callback_01", "text": "Main abhi drive kar raha hoon ek ghante baad call karo", "language": "hinglish", "label": "callback"}
+{"id": "test_hi_high_ticket_03", "text": "मुझे तुरंत एक करोड़ रुपये का लोन चाहिए", "language": "hi", "label": "high_ticket"}
+{"id": "test_en_neutral_02", "text": "One moment please", "language": "en", "label": "neutral"}
+{"id": "test_hi_neutral_02", "text": "अच्छा और क्या", "language": "hi", "label": "neutral"}
+{"id": "test_hinglish_interested_02", "text": "Business ke liye urgent loan chahiye", "language": "hinglish", "label": "interested"}
+{"id": "test_hinglish_callback_02", "text": "Kal dopahar do baje ke baad main free rahoonga", "language": "hinglish", "label": "callback"}
+{"id": "test_en_angry_02", "text": "I do not want any loan, stop calling", "language": "en", "label": "angry"}
+{"id": "test_hinglish_not_interested_03", "text": "Meri financial situation theek hai mujhe help nahi chahiye", "language": "hinglish", "label": "not_interested"}
+{"id": "test_hi_spam_invalid_02", "text": "आप एक स्कूल पर पहुँचे हैं कृपया फोन न करें", "language": "hi", "label": "spam_invalid"}
+{"id": "test_hi_high_ticket_02", "text": "हमें अपने स्टार्टअप के लिए लगभग चालीस लाख चाहिए", "language": "hi", "label": "high_ticket"}
+{"id": "test_en_confused_01", "text": "I do not understand the eligibility criteria", "language": "en", "label": "confused"}
+{"id": "test_hi_callback_01", "text": "कल शाम बात करना ठीक रहेगा", "language": "hi", "label": "callback"}
+{"id": "test_en_high_ticket_02", "text": "Please connect me to your senior relationship manager for a big deal", "language": "en", "label": "high_ticket"}
+{"id": "test_en_callback_01", "text": "Can you call me back tomorrow morning", "language": "en", "label": "callback"}
+{"id": "test_en_not_interested_02", "text": "Please do not call me again", "language": "en", "label": "not_interested"}
+{"id": "test_en_callback_02", "text": "Call me next week Monday", "language": "en", "label": "callback"}
+{"id": "test_en_interested_03", "text": "Can you explain the EMI structure", "language": "en", "label": "interested"}
+{"id": "test_hinglish_spam_invalid_01", "text": "Lagta hai aapne galat person ko call kiya", "language": "hinglish", "label": "spam_invalid"}
+{"id": "test_en_not_interested_03", "text": "Remove my number from your calling list", "language": "en", "label": "not_interested"}
+{"id": "test_en_callback_03", "text": "I am busy today try me again tomorrow", "language": "en", "label": "callback"}
+{"id": "test_hi_confused_03", "text": "फिक्स्ड और फ्लोटिंग रेट में क्या अंतर है", "language": "hi", "label": "confused"}
+{"id": "test_hi_angry_02", "text": "मैं आपके खिलाफ शिकायत दर्ज करूँगा", "language": "hi", "label": "angry"}
+{"id": "test_en_high_ticket_01", "text": "We are looking at a large commercial property loan", "language": "en", "label": "high_ticket"}
+{"id": "test_hinglish_high_ticket_02", "text": "Hum ek bade commercial property loan ki talash mein hain", "language": "hinglish", "label": "high_ticket"}
+{"id": "test_hinglish_neutral_01", "text": "Ek pal rukiye", "language": "hinglish", "label": "neutral"}
+{"id": "test_hinglish_callback_03", "text": "Main abhi meeting mein hoon baad mein call karo", "language": "hinglish", "label": "callback"}
+{"id": "test_en_angry_01", "text": "I am very angry right now do not bother me", "language": "en", "label": "angry"}
+{"id": "test_hinglish_not_interested_02", "text": "Mujhe interest nahi aur please dobara contact mat karo", "language": "hinglish", "label": "not_interested"}
+{"id": "test_en_not_interested_01", "text": "I already sorted out my finances", "language": "en", "label": "not_interested"}
+{"id": "test_hi_neutral_01", "text": "एक सेकंड रुक सकते हैं", "language": "hi", "label": "neutral"}
+{"id": "test_hi_angry_03", "text": "आप लोग बहुत परेशान करते हैं", "language": "hi", "label": "angry"}
+{"id": "test_en_neutral_03", "text": "Yes this is the right number", "language": "en", "label": "neutral"}
+{"id": "test_hinglish_interested_03", "text": "Mujhe das lakh ka loan chahiye", "language": "hinglish", "label": "interested"}
+{"id": "test_en_confused_03", "text": "What is the difference between fixed and floating rate", "language": "en", "label": "confused"}
+{"id": "test_hinglish_angry_03", "text": "Aaj paanchveen baar call kar rahe hain", "language": "hinglish", "label": "angry"}
+{"id": "test_hi_interested_02", "text": "घर खरीदने के लिए लोन चाहिए", "language": "hi", "label": "interested"}
+{"id": "test_hinglish_angry_02", "text": "Aap roz kyun call karte hain", "language": "hinglish", "label": "angry"}
+{"id": "test_hi_not_interested_03", "text": "मुझे अभी लोन की कोई जरूरत नहीं", "language": "hi", "label": "not_interested"}
+{"id": "test_en_spam_invalid_01", "text": "I never registered for any loan", "language": "en", "label": "spam_invalid"}
+{"id": "test_hinglish_confused_03", "text": "EMI ka matlab kya hota hai", "language": "hinglish", "label": "confused"}
+{"id": "test_en_high_ticket_03", "text": "I need a crore rupees loan immediately", "language": "en", "label": "high_ticket"}

@@ -1,73 +1,194 @@
-"""
-AI Calling Agent — FastAPI Application Entry Point
-"""
+"""AI Calling Agent — FastAPI Application Entry Point."""
+
+from __future__ import annotations
+
 import os
-# Kokoro ONNX reads UTF-8 vocab JSON; required on Windows (cp1252 breaks import).
-os.environ.setdefault("PYTHONUTF8", "1")
+import re
+import time
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 import structlog
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from prometheus_client import make_asgi_app
+from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from app.api.routes import (
+    agents,
+    analytics,
+    auth,
+    calls,
+    dashboard,
+    debug,
+    dnc,
+    health,
+    recordings,
+    simulator_routes,
+    ws_twilio,
+)
 from app.core.config import settings
 from app.core.logging import configure_logging
-from app.db.session import init_db, close_db
+from app.core.security import redact_pii
 from app.db.redis_client import close_redis
-from app.api.routes import calls, dashboard, agents, health, debug, ws_twilio, analytics
+from app.db.session import close_db, init_db
+from app.observability.tracing import configure_tracing, get_tracer, shutdown_tracing
+
+# Required on Windows when loading UTF-8 vocab assets.
+os.environ.setdefault("PYTHONUTF8", "1")
 
 configure_logging()
 log = structlog.get_logger()
 
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9\-_.]{1,64}$")
+
+
+def _normalize_request_id(raw_id: str | None) -> str:
+    if raw_id is not None and _SAFE_REQUEST_ID_RE.match(raw_id.strip()):
+        return raw_id.strip()
+    return uuid.uuid4().hex
+
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Startup and shutdown lifecycle."""
-    log.info("vahanai.startup", env=settings.APP_ENV, tier=settings.MODEL_TIER)
+    configure_tracing(settings)
+    if settings.using_dev_secret_fallback:
+        log.warning(
+            "security.dev_secret_key_fallback",
+            hint="Set SECRET_KEY in .env; non-prod deterministic fallback active.",
+        )
+    log.info(
+        "vahanai.startup",
+        env=settings.APP_ENV,
+        tier=settings.MODEL_TIER,
+        llm_provider=settings.effective_llm_provider,
+        stt_provider=settings.effective_stt_provider,
+    )
     await init_db()
     if settings.STARTUP_WARM_MODELS:
         from app.services.tts import TTSService
+
         await TTSService.warm_up()
         log.info("vahanai.models_warmed")
     yield
     log.info("vahanai.shutdown")
     await close_db()
     await close_redis()
+    shutdown_tracing()
 
 
 app = FastAPI(
     title="AI Calling Agent API",
-    version="1.0.0",
-    description="AI Voice Calling Agent — Loan Follow-Up & Customer Support",
+    version=settings.APP_VERSION,
+    description="Bilingual AI Voice Calling Agent — Loan Follow-Up & Customer Support",
     lifespan=lifespan,
-    docs_url="/docs" if settings.APP_ENV != "production" else None,
+    docs_url="/docs" if not settings.is_production else None,
     redoc_url=None,
 )
 
-# ── CORS ──────────────────────────────────────
-# Explicit origins from CORS_ORIGINS + all *.vercel.app preview/production URLs
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    req_id = getattr(request.state, "request_id", "-")
+    first_err = exc.errors()[0] if exc.errors() else {"msg": "Invalid request"}
+    safe_detail = redact_pii(str(first_err.get("msg", "Invalid request")))
+    return JSONResponse(
+        status_code=422,
+        content={"error": "validation_error", "detail": safe_detail, "request_id": req_id},
+    )
+
+
+@app.middleware("http")
+async def _request_context_middleware(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    req_id = _normalize_request_id(request.headers.get("X-Request-ID"))
+    request.state.request_id = req_id
+    start = time.perf_counter()
+
+    content_length_raw = request.headers.get("Content-Length")
+    if content_length_raw is not None:
+        try:
+            content_length = int(content_length_raw)
+        except ValueError:
+            content_length = -1
+        if content_length > settings.MAX_BODY_BYTES:
+            resp = JSONResponse(
+                status_code=413,
+                content={
+                    "error": "payload_too_large",
+                    "detail": f"Payload exceeds max_body_bytes={settings.MAX_BODY_BYTES}",
+                    "request_id": req_id,
+                },
+            )
+            resp.headers["X-Request-ID"] = req_id
+            return resp
+
+    if request.method in ("POST", "PUT", "PATCH"):
+        body = await request.body()
+        if len(body) > settings.MAX_BODY_BYTES:
+            resp = JSONResponse(
+                status_code=413,
+                content={
+                    "error": "payload_too_large",
+                    "detail": f"Payload exceeds max_body_bytes={settings.MAX_BODY_BYTES}",
+                    "request_id": req_id,
+                },
+            )
+            resp.headers["X-Request-ID"] = req_id
+            return resp
+
+    tracer = get_tracer()
+    with tracer.start_as_current_span(f"{request.method} {request.url.path}"):
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
+        log.debug(
+            "http.request",
+            method=request.method,
+            path=request.url.path,
+            status_code=response.status_code,
+            duration_ms=duration_ms,
+            request_id=req_id,
+        )
+        return response
+
+
+# ── Tight Explicit CORS (no wildcard *.vercel.app with allow_credentials=True) ──
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
 )
 
+
 # ── Prometheus metrics ────────────────────────
-metrics_app = make_asgi_app()
-app.mount("/metrics", metrics_app)
+@app.get("/metrics", include_in_schema=False)
+async def metrics_endpoint() -> Response:
+    """Prometheus metrics exposition endpoint."""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
 
 # ── Routers ───────────────────────────────────
 app.include_router(health.router, tags=["Health"])
+app.include_router(auth.router, prefix="/api/v1", tags=["Auth"])
 app.include_router(calls.router, prefix="/api/v1", tags=["Calls"])
+app.include_router(dnc.router, prefix="/api/v1", tags=["DNC"])
+app.include_router(recordings.router, prefix="/api/v1", tags=["Recordings"])
 app.include_router(dashboard.router, prefix="/api/v1", tags=["Dashboard"])
 app.include_router(analytics.router, prefix="/api/v1", tags=["Analytics"])
 app.include_router(agents.router, prefix="/api/v1", tags=["Agents"])
+app.include_router(simulator_routes.router, prefix="/api/v1", tags=["Simulator"])
 app.include_router(ws_twilio.router, prefix="/api/v1", tags=["Twilio WebSocket"])
 
-# Debug endpoints — only in non-production
-if settings.APP_ENV != "production":
+if not settings.is_production:
     app.include_router(debug.router, prefix="/api/v1/debug", tags=["Debug"])

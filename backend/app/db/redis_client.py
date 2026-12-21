@@ -1,6 +1,10 @@
-"""AI Calling Agent — Redis Client"""
-import structlog
+"""AI Calling Agent — Async Redis Client."""
+
+from __future__ import annotations
+
 import redis.asyncio as aioredis
+import structlog
+
 from app.core.config import settings
 
 log = structlog.get_logger()
@@ -9,21 +13,30 @@ redis_client: aioredis.Redis | None = None
 
 
 async def get_redis() -> aioredis.Redis:
+    """Get or lazily create an async Redis client."""
     global redis_client
+    if not settings.REDIS_URL.strip():
+        raise RuntimeError("REDIS_URL is empty")
     if redis_client is None:
-        redis_client = aioredis.from_url(
+        client = aioredis.from_url(  # type: ignore[no-untyped-call]
             settings.REDIS_URL,
             encoding="utf-8",
             decode_responses=True,
             max_connections=50,
         )
-        await redis_client.ping()
+        try:
+            await client.ping()
+        except Exception:
+            await client.aclose()
+            raise
+        redis_client = client
         log.info("redis.connected")
     return redis_client
 
 
-async def close_redis():
+async def close_redis() -> None:
+    """Close active Redis client connection."""
     global redis_client
-    if redis_client:
-        await redis_client.close()
+    if redis_client is not None:
+        await redis_client.aclose()
         redis_client = None

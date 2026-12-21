@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 
 interface StatCardProps {
@@ -12,37 +12,33 @@ interface StatCardProps {
 }
 
 export function StatCard({ icon: Icon, label, value, sublabel, active = false }: StatCardProps) {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
     <motion.div
-      whileHover={{ y: -4 }}
-      className="glass-panel relative flex flex-col gap-2 overflow-hidden p-6 group"
+      whileHover={prefersReducedMotion ? undefined : { y: -3 }}
+      className="glass-panel group relative flex flex-col gap-2 overflow-hidden p-6"
     >
       {active && (
-        <motion.div className="absolute top-0 right-0 p-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+        <div className="absolute right-3 top-3" aria-label="Active indicator">
+          <span className="relative flex h-2.5 w-2.5">
+            {!prefersReducedMotion && (
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            )}
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
           </span>
-        </motion.div>
+        </div>
       )}
-      <motion.div
-        className="w-fit rounded-lg bg-indigo-500/10 p-2 transition-colors group-hover:bg-indigo-500/20"
-        whileHover={{ scale: 1.05 }}
-      >
-        <Icon className="h-5 w-5 text-indigo-400" />
-      </motion.div>
-      <motion.div className="mt-2" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
-        <p className="text-sm font-medium text-zinc-400">{label}</p>
-        <h3 className="mt-1 text-2xl font-bold tracking-tight text-white">{value}</h3>
+      <div className="w-fit rounded-lg bg-indigo-500/15 p-2 transition-colors group-hover:bg-indigo-500/25">
+        <Icon className="h-5 w-5 text-indigo-300" aria-hidden="true" />
+      </div>
+      <div className="mt-2">
+        <p className="text-sm font-medium text-zinc-300">{label}</p>
+        <p className="mt-1 text-2xl font-bold tracking-tight text-white">{value}</p>
         {sublabel && (
-          <p className="mt-1 text-[10px] uppercase tracking-wider text-zinc-500">{sublabel}</p>
+          <p className="mt-1 text-xs font-medium uppercase tracking-wider text-zinc-400">{sublabel}</p>
         )}
-      </motion.div>
-      <motion.div
-        className="absolute -bottom-8 -right-8 h-24 w-24 rounded-full bg-indigo-500/5 blur-2xl transition-colors group-hover:bg-indigo-500/10"
-        animate={{ scale: [1, 1.1, 1] }}
-        transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-      />
+      </div>
     </motion.div>
   );
 }

@@ -1,0 +1,80 @@
+{"id": "test3_001", "text": "I am sick of these calls every single day", "language": "en", "label": "angry"}
+{"id": "test3_002", "text": "Stop harassing me with your offers", "language": "en", "label": "angry"}
+{"id": "test3_003", "text": "This is outrageous, I am very angry right now", "language": "en", "label": "angry"}
+{"id": "test3_004", "text": "You people have no manners at all", "language": "en", "label": "angry"}
+{"id": "test3_005", "text": "I am going to lodge a formal complaint today", "language": "en", "label": "angry"}
+{"id": "test3_006", "text": "Don't ever call this number again, it's disgusting", "language": "en", "label": "angry"}
+{"id": "test3_007", "text": "I'm furious, why are you disturbing me", "language": "en", "label": "angry"}
+{"id": "test3_008", "text": "This is unacceptable behaviour from your company", "language": "en", "label": "angry"}
+{"id": "test3_009", "text": "You are incompetent, get off my line", "language": "en", "label": "angry"}
+{"id": "test3_010", "text": "I have had enough of your nonsense", "language": "en", "label": "angry"}
+{"id": "test3_011", "text": "Please ring back once the kids are asleep", "language": "en", "label": "callback"}
+{"id": "test3_012", "text": "Can you contact me again after my shift ends", "language": "en", "label": "callback"}
+{"id": "test3_013", "text": "Call me next Tuesday around noon", "language": "en", "label": "callback"}
+{"id": "test3_014", "text": "I cannot talk now, try me in an hour", "language": "en", "label": "callback"}
+{"id": "test3_015", "text": "Let us continue this conversation tomorrow", "language": "en", "label": "callback"}
+{"id": "test3_016", "text": "Please give me a call back at a later time", "language": "en", "label": "callback"}
+{"id": "test3_017", "text": "Can you phone again this weekend", "language": "en", "label": "callback"}
+{"id": "test3_018", "text": "Give me some time and ring me after eight", "language": "en", "label": "callback"}
+{"id": "test3_019", "text": "I'm in a meeting, call back afterwards", "language": "en", "label": "callback"}
+{"id": "test3_020", "text": "Try me later today, I am driving", "language": "en", "label": "callback"}
+{"id": "test3_021", "text": "I did not follow what you just said", "language": "en", "label": "confused"}
+{"id": "test3_022", "text": "Can you walk me through the process again", "language": "en", "label": "confused"}
+{"id": "test3_023", "text": "I'm not sure I understand the offer", "language": "en", "label": "confused"}
+{"id": "test3_024", "text": "Could you spell out the terms for me", "language": "en", "label": "confused"}
+{"id": "test3_025", "text": "What do you mean by pre approved", "language": "en", "label": "confused"}
+{"id": "test3_026", "text": "I'm lost, what is this call about", "language": "en", "label": "confused"}
+{"id": "test3_027", "text": "Please explain what the charges are", "language": "en", "label": "confused"}
+{"id": "test3_028", "text": "Can you tell me again what the rate is", "language": "en", "label": "confused"}
+{"id": "test3_029", "text": "This is confusing, please simplify it", "language": "en", "label": "confused"}
+{"id": "test3_030", "text": "What is the difference between these two plans", "language": "en", "label": "confused"}
+{"id": "test3_031", "text": "Wrong number, nobody here by that name", "language": "en", "label": "spam_invalid"}
+{"id": "test3_032", "text": "I think this call is a scam", "language": "en", "label": "spam_invalid"}
+{"id": "test3_033", "text": "This is a fraud attempt, I will not respond", "language": "en", "label": "spam_invalid"}
+{"id": "test3_034", "text": "I am a minor, I cannot take a loan", "language": "en", "label": "spam_invalid"}
+{"id": "test3_035", "text": "You have called a dead number", "language": "en", "label": "spam_invalid"}
+{"id": "test3_036", "text": "This is a prank call, go away", "language": "en", "label": "spam_invalid"}
+{"id": "test3_037", "text": "Nobody by this name lives here", "language": "en", "label": "spam_invalid"}
+{"id": "test3_038", "text": "I received this call by mistake, wrong contact", "language": "en", "label": "spam_invalid"}
+{"id": "test3_039", "text": "This is a telemarketing spam call", "language": "en", "label": "spam_invalid"}
+{"id": "test3_040", "text": "You are calling a company number, not a person", "language": "en", "label": "spam_invalid"}
+{"id": "test3_041", "text": "I think a loan could really help us, tell me more", "language": "en", "label": "interested"}
+{"id": "test3_042", "text": "Please send me the application for the personal loan", "language": "en", "label": "interested"}
+{"id": "test3_043", "text": "I am ready to proceed with the loan process", "language": "en", "label": "interested"}
+{"id": "test3_044", "text": "Count me in for the loan, I am interested", "language": "en", "label": "interested"}
+{"id": "test3_045", "text": "I am thinking about a loan and would like details", "language": "en", "label": "interested"}
+{"id": "test3_046", "text": "Let's go ahead and start the loan paperwork", "language": "en", "label": "interested"}
+{"id": "test3_047", "text": "Yes, the loan offer sounds attractive to me", "language": "en", "label": "interested"}
+{"id": "test3_048", "text": "I want to proceed with the car loan", "language": "en", "label": "interested"}
+{"id": "test3_049", "text": "Interested in the business loan, please continue", "language": "en", "label": "interested"}
+{"id": "test3_050", "text": "I need some money for a wedding, a loan would work", "language": "en", "label": "interested"}
+{"id": "test3_051", "text": "We want a loan of thirty five lakh for the factory", "language": "en", "label": "high_ticket"}
+{"id": "test3_052", "text": "Need one and a half crore for the new project", "language": "en", "label": "high_ticket"}
+{"id": "test3_053", "text": "I want to borrow eighty lakhs for property", "language": "en", "label": "high_ticket"}
+{"id": "test3_054", "text": "Looking for a sixty lakh loan against my building", "language": "en", "label": "high_ticket"}
+{"id": "test3_055", "text": "Our company requires twenty lakhs in working capital", "language": "en", "label": "high_ticket"}
+{"id": "test3_056", "text": "Please sanction a loan of seventy five lakh", "language": "en", "label": "high_ticket"}
+{"id": "test3_057", "text": "I need a crore rupees for infrastructure", "language": "en", "label": "high_ticket"}
+{"id": "test3_058", "text": "Give us a fifteen lakh credit line for the store", "language": "en", "label": "high_ticket"}
+{"id": "test3_059", "text": "We are planning a loan of forty five lakh", "language": "en", "label": "high_ticket"}
+{"id": "test3_060", "text": "A ten crore facility would suit our group", "language": "en", "label": "high_ticket"}
+{"id": "test3_061", "text": "Nothing from your side interests me, thanks", "language": "en", "label": "not_interested"}
+{"id": "test3_062", "text": "We are not planning to borrow anything", "language": "en", "label": "not_interested"}
+{"id": "test3_063", "text": "Please take my name off the list, I refuse", "language": "en", "label": "not_interested"}
+{"id": "test3_064", "text": "I have zero interest in any loan", "language": "en", "label": "not_interested"}
+{"id": "test3_065", "text": "Our business does not require financing", "language": "en", "label": "not_interested"}
+{"id": "test3_066", "text": "Thanks but I'm going to pass on this", "language": "en", "label": "not_interested"}
+{"id": "test3_067", "text": "No thank you, we have other arrangements", "language": "en", "label": "not_interested"}
+{"id": "test3_068", "text": "I don't have any plans for borrowing", "language": "en", "label": "not_interested"}
+{"id": "test3_069", "text": "Kindly stop, I am not taking any loans", "language": "en", "label": "not_interested"}
+{"id": "test3_070", "text": "No, not at all interested in your products", "language": "en", "label": "not_interested"}
+{"id": "test3_071", "text": "Hi, may I know your name", "language": "en", "label": "neutral"}
+{"id": "test3_072", "text": "Is my voice coming through clearly", "language": "en", "label": "neutral"}
+{"id": "test3_073", "text": "Sure", "language": "en", "label": "neutral"}
+{"id": "test3_074", "text": "Mm-hmm", "language": "en", "label": "neutral"}
+{"id": "test3_075", "text": "Please hold on a second", "language": "en", "label": "neutral"}
+{"id": "test3_076", "text": "Good afternoon", "language": "en", "label": "neutral"}
+{"id": "test3_077", "text": "Is this a recording", "language": "en", "label": "neutral"}
+{"id": "test3_078", "text": "Hello hello", "language": "en", "label": "neutral"}
+{"id": "test3_079", "text": "I'm sitting in a train", "language": "en", "label": "neutral"}
+{"id": "test3_080", "text": "Let me check my phone", "language": "en", "label": "neutral"}

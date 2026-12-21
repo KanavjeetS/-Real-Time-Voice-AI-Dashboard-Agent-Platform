@@ -1,11 +1,16 @@
 """Escalation policies with intent confidence thresholds."""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from app.conversation.states import DialogueState
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class EscalationDecision:
+    """Policy output indicating escalation, target state, Slack alert, and hangup."""
+
     escalate: bool
     new_state: DialogueState | None
     reason: str
@@ -14,13 +19,7 @@ class EscalationDecision:
 
 
 class EscalationPolicy:
-    """
-    Production escalation rules:
-    - High-ticket + confidence → Slack + continue qualify
-    - Angry + high confidence → de-escalate first
-    - Angry + repeated → human escalate
-    - Spam → graceful end
-    """
+    """Production escalation rules evaluated per turn."""
 
     ANGRY_THRESHOLD = 2
     NOT_INTERESTED_THRESHOLD = 2
@@ -45,7 +44,7 @@ class EscalationPolicy:
         if intent == "high_ticket" and confidence >= cls.HIGH_CONFIDENCE:
             return EscalationDecision(
                 escalate=True,
-                new_state=DialogueState.QUALIFY,
+                new_state=DialogueState.ESCALATE,
                 reason="high_value_lead",
                 notify_slack=True,
             )

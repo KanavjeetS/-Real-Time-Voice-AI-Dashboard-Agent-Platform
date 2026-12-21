@@ -1,0 +1,83 @@
+{
+  "spec_version": "bilingual-intent-v1",
+  "eval_date": "2026-11-28T20:08:23.656891+00:00",
+  "dataset_sha256": "2d44304973d6edb95c8f5add10df19151bdc2f145c8adb4d61de3bd6d6a48624",
+  "n_total": 300,
+  "leakage_check_passed": true,
+  "baselines": [
+    {
+      "name": "B0_majority",
+      "n": 300,
+      "macro_f1": 0.0281,
+      "ci_95_lo": 0.0206,
+      "ci_95_hi": 0.0357,
+      "per_language": {
+        "en": {
+          "n": 102,
+          "macro_f1": 0.0263
+        },
+        "hi": {
+          "n": 100,
+          "macro_f1": 0.0307
+        },
+        "hinglish": {
+          "n": 98,
+          "macro_f1": 0.0273
+        }
+      },
+      "blocked": false
+    },
+    {
+      "name": "B1_keyword_rules",
+      "n": 300,
+      "macro_f1": 0.6061,
+      "ci_95_lo": 0.55,
+      "ci_95_hi": 0.6545,
+      "per_language": {
+        "en": {
+          "n": 102,
+          "macro_f1": 0.6644
+        },
+        "hi": {
+          "n": 100,
+          "macro_f1": 0.557
+        },
+        "hinglish": {
+          "n": 98,
+          "macro_f1": 0.586
+        }
+      },
+      "blocked": false
+    },
+    {
+      "name": "B2_two_call",
+      "n": 0,
+      "macro_f1": null,
+      "ci_95_lo": null,
+      "ci_95_hi": null,
+      "per_language": {},
+      "blocked": true,
+      "blocked_reason": "GROQ_API_KEY not set — awaiting credentials"
+    },
+    {
+      "name": "S0_single_call",
+      "n": 0,
+      "macro_f1": null,
+      "ci_95_lo": null,
+      "ci_95_hi": null,
+      "per_language": {},
+      "blocked": true,
+      "blocked_reason": "GROQ_API_KEY not set — awaiting credentials"
+    },
+    {
+      "name": "A0_no_objection_ablation",
+      "n": 0,
+      "macro_f1": null,
+      "ci_95_lo": null,
+      "ci_95_hi": null,
+      "per_language": {},
+      "blocked": true,
+      "blocked_reason": "GROQ_API_KEY not set — awaiting credentials"
+    }
+  ]
+}

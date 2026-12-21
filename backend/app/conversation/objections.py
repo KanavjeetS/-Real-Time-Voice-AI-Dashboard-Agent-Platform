@@ -1,9 +1,14 @@
 """Objection detection and scripted recovery flows (bilingual)."""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class ObjectionFlow:
+    """Bilingual objection trigger keywords and guidance prompt."""
+
     key: str
     triggers_en: tuple[str, ...]
     triggers_hi: tuple[str, ...]
@@ -15,9 +20,11 @@ OBJECTION_FLOWS: list[ObjectionFlow] = [
     ObjectionFlow(
         key="not_interested",
         triggers_en=("not interested", "don't call", "stop calling", "remove my number"),
-        triggers_hi=("दिलचस्पी नहीं", "कॉल मत करो", "बंद करो"),
-        guidance_en="Acknowledge respectfully. Ask one soft question about timing, then offer callback.",
-        guidance_hi="सम्मान से स्वीकार करें। समय के बारे में एक हल्का सवाल पूछें, फिर कॉलबैक ऑफर करें।",
+        triggers_hi=("दिलचस्पी नहीं", "कॉल मत करो", "बंद करो", "नंबर हटाओ"),
+        guidance_en=(
+            "Acknowledge respectfully. Ask one soft question about timing, or confirm DNC opt-out."
+        ),
+        guidance_hi=("सम्मान से स्वीकार करें। समय के बारे में हल्का सवाल पूछें, या डू-नॉट-कॉल की पुष्टि करें।"),
     ),
     ObjectionFlow(
         key="too_expensive",
@@ -44,13 +51,19 @@ OBJECTION_FLOWS: list[ObjectionFlow] = [
 
 
 def detect_objection(text: str, language: str) -> ObjectionFlow | None:
+    """Detect bilingual objection triggers inside user utterance."""
     lower = text.lower()
     for flow in OBJECTION_FLOWS:
         triggers = flow.triggers_hi if language == "hi" else flow.triggers_en
         if any(t in lower for t in triggers):
             return flow
+        # Also match cross-script Hinglish triggers
+        other_triggers = flow.triggers_en if language == "hi" else flow.triggers_hi
+        if any(t in lower for t in other_triggers):
+            return flow
     return None
 
 
 def objection_prompt(flow: ObjectionFlow, language: str) -> str:
+    """Return language-matched objection handling prompt."""
     return flow.guidance_hi if language == "hi" else flow.guidance_en
