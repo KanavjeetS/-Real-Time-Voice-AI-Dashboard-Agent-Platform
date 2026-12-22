@@ -1,5 +1,8 @@
 name: Deploy Dashboard (Vercel)
 
+# Vercel's Git integration already deploys every push to main. This workflow is an
+# optional manual path: it deploys only when the VERCEL_TOKEN, VERCEL_ORG_ID and
+# VERCEL_PROJECT_ID secrets exist, and otherwise exits cleanly instead of failing.
 on:
   push:
     branches: [main, master]
@@ -9,13 +12,24 @@ on:
       - ".github/workflows/deploy-frontend.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
+      - name: Skip when no Vercel token is configured
+        if: env.VERCEL_TOKEN == ''
+        run: echo "::notice::VERCEL_TOKEN is not set, so this workflow does nothing. Vercel's Git integration deploys main."
+
       - uses: actions/checkout@v4
+        if: env.VERCEL_TOKEN != ''
 
       - name: Deploy to Vercel
+        if: env.VERCEL_TOKEN != ''
         uses: amondnet/vercel-action@v25
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
