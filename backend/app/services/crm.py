@@ -121,10 +121,13 @@ class CRMService:
     async def get_agent(cls, agent_id: str | None) -> dict[str, Any] | None:
         """Fetch agent config by ID (with in-memory cache)."""
         if not agent_id or agent_id == DEFAULT_AGENT_ID:
-            return dict(DEFAULT_AGENT)
+            return {**DEFAULT_AGENT, "tenant_id": settings.DEPLOYMENT_TENANT_ID}
 
         if agent_id in _agent_cache:
-            return _agent_cache[agent_id]
+            cached = _agent_cache[agent_id]
+            if settings.is_production and cached.get("tenant_id") != settings.DEPLOYMENT_TENANT_ID:
+                return None
+            return cached
 
         if not settings.db_configured:
             return None
@@ -143,7 +146,10 @@ class CRMService:
 
         try:
             async with AsyncSessionLocal() as db:
-                result = await db.execute(select(Agent).where(Agent.id == agent_uuid))
+                query = select(Agent).where(Agent.id == agent_uuid)
+                if settings.is_production:
+                    query = query.where(Agent.tenant_id == settings.DEPLOYMENT_TENANT_ID)
+                result = await db.execute(query)
                 agent = result.scalar_one_or_none()
         except DB_ERRORS as exc:
             raise _crm_failure("get_agent", exc) from exc

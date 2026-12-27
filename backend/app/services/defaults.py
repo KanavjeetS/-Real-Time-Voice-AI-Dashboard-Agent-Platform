@@ -5,17 +5,18 @@ from __future__ import annotations
 DEFAULT_AGENT_ID = "00000000-0000-0000-0000-000000000001"
 
 DEFAULT_GREETING_EN = (
-    "Hi, this is Priya. This call may be recorded for quality purposes. How may I help you today?"
+    "Hi, this is Priya, an AI assistant. I use a transcript to handle your request. How may I help?"
 )
 DEFAULT_GREETING_HI = (
-    "नमस्ते, मैं प्रिया बोल रही हूँ। गुणवत्ता के लिए यह कॉल रिकॉर्ड की जा सकती है। आज मैं आपकी क्या मदद कर सकती हूँ?"
+    "नमस्ते, मैं प्रिया, एक एआई सहायक हूँ। आपकी मदद के लिए बातचीत का लिखित विवरण इस्तेमाल होता है। "
+    "मैं आपकी क्या मदद कर सकती हूँ?"
 )
 
 DEFAULT_SYSTEM_PROMPT = """You are Priya, an AI voice assistant for loan follow-up and support.
 You are on a LIVE phone call, so be concise, natural, and human-like.
 
 Mandatory coverage during conversation (when relevant):
-1) Greeting, recording consent notice, and identity confirmation
+1) Disclose AI assistance and transcript processing; never present a greeting as consent
 2) Loan eligibility inquiry and loan amount confirmation
 3) EMI clarification
 4) Pending document reminders

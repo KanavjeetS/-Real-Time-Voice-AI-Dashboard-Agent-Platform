@@ -1,0 +1,79 @@
+{
+  "complete_locale": "en",
+  "files": {
+    "config.json": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a",
+    "model.bin": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+    "tokenizer.json": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+    "vocabulary.txt": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+  },
+  "freeze": {
+    "blind.json": "729dbb4e9b73208401a29313bf5d4e1524fe08bbe65c31a91d33982790f7488f",
+    "gold.json": "758e23638fc506862b0a6139dcb8837eeb2c44d55e1c45e384e3e8ad17d67f2f"
+  },
+  "hint_mode": "none",
+  "metrics": {
+    "en": {
+      "audio_s": 153.36,
+      "cer": 0.14753,
+      "char_edits": 248,
+      "chars": 1681,
+      "clips": 16,
+      "coverage": 1.0,
+      "decode_s": 22.175697999999997,
+      "delete": 7,
+      "exact": 1,
+      "insert": 22,
+      "nonempty": 16,
+      "rtf": 0.1446,
+      "sub": 67,
+      "wer": 0.27042,
+      "words": 355
+    },
+    "en:FEMALE": {
+      "audio_s": 88.91999999999999,
+      "cer": 0.17196,
+      "char_edits": 184,
+      "chars": 1070,
+      "clips": 10,
+      "coverage": 1.0,
+      "decode_s": 14.648858,
+      "delete": 6,
+      "exact": 1,
+      "insert": 14,
+      "nonempty": 10,
+      "rtf": 0.16474,
+      "sub": 52,
+      "wer": 0.30638,
+      "words": 235
+    },
+    "en:MALE": {
+      "audio_s": 64.44,
+      "cer": 0.10475,
+      "char_edits": 64,
+      "chars": 611,
+      "clips": 6,
+      "coverage": 1.0,
+      "decode_s": 7.526839999999999,
+      "delete": 1,
+      "exact": 0,
+      "insert": 8,
+      "nonempty": 6,
+      "rtf": 0.1168,
+      "sub": 15,
+      "wer": 0.2,
+      "words": 120
+    }
+  },
+  "name": "base",
+  "netifs": [
+    "lo"
+  ],
+  "observations_sha256": "e6b1e7eaf092f951485b65127ede085da50907624456f556c8e335ffcd6bafab",
+  "stt_sha256": "5b5bbe5e8576991457b0ea46232cc7fb2fce51108789960e2d6e5c7623934bb6",
+  "versions": {
+    "av": "19.1.0",
+    "ctranslate2": "4.9.5",
+    "faster-whisper": "1.2.1",
+    "onnxruntime": "1.32.0"
+  }
+}

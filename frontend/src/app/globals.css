@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 :root {
+  /* Use installed Inter where available; never fetch a font at build or runtime. */
+  --font-inter: "Inter", ui-sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --indigo-pulse: #6366f1;

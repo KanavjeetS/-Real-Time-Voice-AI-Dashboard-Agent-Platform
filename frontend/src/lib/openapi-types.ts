@@ -6,8 +6,8 @@
 export const OPENAPI_METADATA = {
   title: "AI Calling Agent API",
   version: "1.0.0",
-  pathCount: 29,
-  schemaCount: 15,
+  pathCount: 36,
+  schemaCount: 19,
 } as const;
 
 export const OPENAPI_PATHS = [
@@ -25,6 +25,13 @@ export const OPENAPI_PATHS = [
   "/api/v1/calls/{call_id}/callbacks",
   "/api/v1/calls/{call_id}/transfer",
   "/api/v1/calls/{call_id}/turns",
+  "/api/v1/contact-permissions",
+  "/api/v1/contact-permissions/reconcile-session",
+  "/api/v1/contact-permissions/status",
+  "/api/v1/contact-permissions/{permission_id}",
+  "/api/v1/contact-permissions/{permission_id}/revoke",
+  "/api/v1/contact-reviews",
+  "/api/v1/contact-reviews/{review_id}/release",
   "/api/v1/crm/leads",
   "/api/v1/dashboard/stats",
   "/api/v1/debug/llm-test",
@@ -101,6 +108,19 @@ export interface CallbackCreateRequest {
   "notes"?: string;
 }
 
+/** Externally verified and signed receipt; no operator-created checkbox consent. */
+export interface ContactPermissionApproval {
+  "receipt": string;
+}
+
+export interface ContactPermissionRevocation {
+  "evidence_ref": string;
+}
+
+export interface ContactPermissionStatus {
+  "phone_number": string;
+}
+
 /** Payload to register a phone number on the DNC blocklist. */
 export interface DNCAddRequest {
   "phone_number": string;
@@ -116,6 +136,8 @@ export interface InitiateCallRequest {
   "phone_number": string;
   "agent_id"?: string | null;
   "lead_name"?: string | null;
+  "permission_id"?: string | null;
+  "purpose"?: string;
 }
 
 /** Username/password login payload. */
@@ -142,6 +164,11 @@ export interface MeResponse {
   "role": string;
   "tenant_id": string;
   "auth_method": string;
+}
+
+/** Reference to a separately adjudicated case; never paste caller conversations here. */
+export interface ReviewRelease {
+  "evidence_ref": string;
 }
 
 /** Configuration for launching an offline simulator run. */

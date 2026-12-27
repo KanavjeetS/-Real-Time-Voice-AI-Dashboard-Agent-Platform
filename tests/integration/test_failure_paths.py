@@ -23,6 +23,7 @@ from prometheus_client import REGISTRY
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.conversation import tools
+from app.conversation.contact_permission import PermissionDenied
 from app.conversation.memory import ConversationMemory, MemoryStore
 from app.core.config import settings
 from app.core.errors import CRMUnavailableError, DNCCheckUnavailableError
@@ -267,7 +268,7 @@ async def test_tool_writes_raise_during_outage() -> None:
     assert tools._callback_memory_cache == []
     with pytest.raises(CRMUnavailableError):
         await tools.update_crm_outcome(phone=SAFE_NUMBER, call_sid="CA1", loan_amount="5 lakh")
-    with pytest.raises(CRMUnavailableError):
+    with pytest.raises(PermissionDenied):
         await tools.remove_dnc_entry(SAFE_NUMBER)
     # Warm transfer still happens; only its bookkeeping write fails (logged, not raised).
     result = await tools.trigger_warm_transfer(call_sid="CA1", target_number=SAFE_NUMBER)
@@ -402,7 +403,9 @@ async def test_dequeue_drops_malformed_job(monkeypatch: pytest.MonkeyPatch) -> N
     assert await queue.dequeue(timeout_sec=1) is None
 
 
-async def test_worker_tasks_dispatch_and_slack_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_worker_tasks_dispatch_and_external_alert_suppression(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.workers.tasks import handle_job
 
     # Unknown type is logged and ignored.
@@ -424,8 +427,7 @@ async def test_worker_tasks_dispatch_and_slack_failure(monkeypatch: pytest.Monke
     )
 
     def _handler(request: httpx.Request) -> httpx.Response:
-        _ = json.loads(request.content)
-        return httpx.Response(500)
+        raise AssertionError("Synthetic worker must not send external alert")
 
     _patch_httpx(monkeypatch, _handler)
     monkeypatch.setattr(settings, "SLACK_WEBHOOK_URL", "https://hooks.example.invalid/T000/B000")
@@ -437,7 +439,9 @@ async def test_worker_tasks_dispatch_and_slack_failure(monkeypatch: pytest.Monke
             "payload": {"call_sid": "CA", "transcript": "call me", "intent": "interested"},
         }
     )
-    assert _failures("slack", "send_alert") == before + 1
+    assert _failures("slack", "send_alert") == before
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    await handle_job({"id": "external", "type": JobType.POST_CALL_SUMMARY.value, "payload": {}})
 
 
 # ── Slack alert outcomes ──────────────────────────────────────────────────

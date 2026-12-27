@@ -1,6 +1,6 @@
 """Offline Synthetic Audio WebSocket Call Simulator.
 
-Connects to real ``WS /api/v1/ws/twilio?token=...`` (either a running server or an
+Connects to real ``WS /api/v1/ws/twilio`` (either a running server or an
 in-process ASGI/uvicorn server), streams real 8 kHz G.711 mu-law speech frames and
 barge-in interruptions, captures outbound media & ``clear`` events, and reports
 task completion, barge-in stop latency, and per-stage latency percentiles.
@@ -189,14 +189,12 @@ async def run_single_ws_call(
     scenario: SimulatedScenario,
     *,
     stream_token: str,
+    call_sid: str,
     chunk_pace_sec: float = 0.002,
     turn_wait_sec: float = 2.0,
 ) -> SimulatedCallResult:
     """Execute one full call scenario over a real WebSocket connection."""
-    call_sid = f"SIM-{uuid.uuid4().hex[:16]}"
     stream_sid = f"MZ-{uuid.uuid4().hex[:16]}"
-    sep = "&" if "?" in ws_url else "?"
-    full_url = f"{ws_url}{sep}token={stream_token}"
 
     start = time.monotonic()
     result = SimulatedCallResult(
@@ -209,6 +207,7 @@ async def run_single_ws_call(
     outbound_media_event = asyncio.Event()
     clear_event = asyncio.Event()
     last_media_at = 0.0
+    last_clear_at = 0.0
     server_closed = False
 
     async def _wait_for_agent_turn_done(timeout_s: float = 3.0) -> None:
@@ -221,7 +220,7 @@ async def run_single_ws_call(
             await asyncio.sleep(0.02)
 
     async def _receiver(ws: _WsConn) -> None:
-        nonlocal last_media_at, server_closed
+        nonlocal last_media_at, last_clear_at, server_closed
         try:
             async for raw in ws:
                 data = json.loads(raw)
@@ -231,13 +230,14 @@ async def run_single_ws_call(
                     last_media_at = time.monotonic()
                     outbound_media_event.set()
                 elif evt == "clear":
+                    last_clear_at = time.monotonic()
                     result.clear_events += 1
                     clear_event.set()
         except websockets.ConnectionClosed:
             server_closed = True
 
     try:
-        async with websockets.connect(full_url) as ws:
+        async with websockets.connect(ws_url) as ws:
             recv_task = asyncio.create_task(_receiver(ws))
             try:
                 await ws.send(json.dumps({"event": "connected"}))
@@ -251,7 +251,7 @@ async def run_single_ws_call(
                                 "streamSid": stream_sid,
                                 "customParameters": {
                                     "agentId": "00000000-0000-0000-0000-000000000001",
-                                    "to": f"+9190000{abs(hash(call_sid)) % 100000:05d}",
+                                    "streamToken": stream_token,
                                     "fastPace": "1",
                                 },
                             },
@@ -281,7 +281,7 @@ async def run_single_ws_call(
                                 await asyncio.wait_for(clear_event.wait(), timeout=1.0)
                             if clear_event.is_set():
                                 result.barge_in_stop_ms.append(
-                                    round((time.monotonic() - barge_start) * 1000.0, 2)
+                                    round((last_clear_at - barge_start) * 1000.0, 2)
                                 )
                             outbound_media_event.clear()
                             silence = generate_silence_mulaw(duration_s=0.32)
@@ -345,13 +345,11 @@ async def run_simulation_batch(
     from app.core.security import create_stream_token
     from app.observability.latency import LatencyAggregator
 
-    if offline_providers and ws_url is None:
-        if not settings.GROQ_API_KEY.strip():
-            settings.LLM_PROVIDER = "offline"
-            settings.STT_PROVIDER = "offline"
-        if settings.TTS_PROVIDER in ("auto", "edge") and not settings.is_production:
-            settings.TTS_PROVIDER = "offline"
+    if not offline_providers or not settings.synthetic_media_enabled:
+        raise RuntimeError("Synthetic simulator requires offline telephony, STT, LLM and TTS")
 
+    if not 1 <= num_calls <= 100:
+        raise ValueError("Synthetic batch requires 1-100 distinct reserved test targets")
     started = time.monotonic()
     scenarios = default_scenarios(count=num_calls, seed=seed)
 
@@ -394,13 +392,16 @@ async def run_simulation_batch(
     sem = asyncio.Semaphore(max(1, concurrency))
     LatencyAggregator.clear()
 
-    async def _run_one(sc: SimulatedScenario) -> SimulatedCallResult:
+    async def _run_one(index: int, sc: SimulatedScenario) -> SimulatedCallResult:
         async with sem:
-            token = create_stream_token(call_sid=sc.scenario_id)
-            return await run_single_ws_call(target_ws_url, sc, stream_token=token)
+            call_sid = f"SIM-{uuid.uuid4().hex[:16]}"
+            token = create_stream_token(call_sid=call_sid, phone_number=f"+120255501{index:02d}")
+            return await run_single_ws_call(
+                target_ws_url, sc, stream_token=token, call_sid=call_sid
+            )
 
     try:
-        results = await asyncio.gather(*(_run_one(s) for s in scenarios))
+        results = await asyncio.gather(*(_run_one(i, s) for i, s in enumerate(scenarios)))
     finally:
         if uvicorn_server is not None:
             uvicorn_server.should_exit = True

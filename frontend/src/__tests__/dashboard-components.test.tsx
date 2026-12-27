@@ -36,8 +36,11 @@ const ADMIN_USER: AuthUser = {
   user_id: "u-adm",
   username: "admin",
   role: "admin",
+  auth_method: "jwt",
   tenant_id: "default",
 };
+
+const PERMISSION_ID = "f3123456-78ab-4cde-8f01-23456789abcd";
 
 const SAMPLE_AGENT: AgentProfile = {
   id: "00000000-0000-0000-0000-000000000001",
@@ -109,83 +112,131 @@ describe("AuthBar & LoginModal RBAC and non-prod hints", () => {
 });
 
 describe("DialAndDncPanel", () => {
-  it("enforces viewer read-only gating and shows TRAI notice + synthetic placeholder", () => {
-    render(
-      <DialAndDncPanel
-        agents={[SAMPLE_AGENT]}
-        selectedAgent={SAMPLE_AGENT.id}
-        onSelectAgent={vi.fn()}
-        user={VIEWER_USER}
-        activeCallsCount={0}
-        dncEntries={[]}
-        dncLoading={false}
-        onInitiateCall={vi.fn()}
-        onAddDnc={vi.fn()}
-        onRemoveDnc={vi.fn()}
-        onRefreshDnc={vi.fn()}
-      />
-    );
+  const defaults = {
+    agents: [SAMPLE_AGENT], selectedAgent: SAMPLE_AGENT.id, onSelectAgent: vi.fn(),
+    activeCallsCount: 0, dncEntries: [], dncLoading: false,
+    onInitiateCall: vi.fn(), onAddDnc: vi.fn(),
+    onApproveContactPermission: vi.fn(), onGetContactPermissionStatus: vi.fn(), onGetContactPermissionAudit: vi.fn(), onRevokeContactPermission: vi.fn(), onRefreshDnc: vi.fn(),
+  };
 
-    expect(screen.getByText(/TRAI Calling Hours & Recording Consent Notice/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("Phone Number")).toHaveAttribute("placeholder", "+910000000000");
-    expect(screen.getByRole("button", { name: "Call Now" })).toBeDisabled();
+  it("enforces viewer read-only gating and labels the offline-only scope", () => {
+    render(<DialAndDncPanel {...defaults} user={VIEWER_USER} />);
+    expect(screen.getByText(/Offline-only contact permission notice/i)).toBeInTheDocument();
+    expect(screen.getByText(/Real carrier calls and new call recording are disabled/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Phone Number")).toHaveAttribute("placeholder", "+15550100100");
+    expect(screen.getByRole("button", { name: "Simulate Call" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add to DNC List" })).toBeDisabled();
+    expect(screen.queryByText("Contact Permission & Review")).not.toBeInTheDocument();
   });
 
-  it("allows operator to initiate calls and manage DNC entries", async () => {
-    const onInitiateCall = vi.fn().mockResolvedValue({
-      call_sid: "OFF-CALL-1",
-      status: "queued",
-      to: "+15550100100",
-      mode: "offline",
-    });
+  it("requires an approved permission ID, active agent and phone; clears the ID before reuse", async () => {
+    const onInitiateCall = vi.fn().mockResolvedValue({ call_sid: "OFF-CALL-1", status: "queued", mode: "offline" });
     const onAddDnc = vi.fn().mockResolvedValue(undefined);
-    const onRemoveDnc = vi.fn().mockResolvedValue(undefined);
-
-    render(
-      <DialAndDncPanel
-        agents={[SAMPLE_AGENT]}
-        selectedAgent={SAMPLE_AGENT.id}
-        onSelectAgent={vi.fn()}
-        user={OPERATOR_USER}
-        activeCallsCount={0}
-        dncEntries={[{ id: "d1", phone: "+15550100111", reason: "caller_opt_out" }]}
-        dncLoading={false}
-        onInitiateCall={onInitiateCall}
-        onAddDnc={onAddDnc}
-        onRemoveDnc={onRemoveDnc}
-        onRefreshDnc={vi.fn()}
-      />
+    const { rerender } = render(
+      <DialAndDncPanel {...defaults} user={OPERATOR_USER} selectedAgent="" onInitiateCall={onInitiateCall}
+        onAddDnc={onAddDnc} dncEntries={[{ id: "d1", phone: "+15550100111", reason: "caller_opt_out" }]} />
     );
+    const dialButton = screen.getByRole("button", { name: "Simulate Call" });
+    fireEvent.change(screen.getByLabelText("Phone Number"), { target: { value: "+15550100100" } });
+    expect(dialButton).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Approved Permission ID"), { target: { value: "not-a-uuid" } });
+    expect(dialButton).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Approved Permission ID"), { target: { value: PERMISSION_ID } });
+    expect(dialButton).toBeDisabled();
+    expect(onInitiateCall).not.toHaveBeenCalled();
+    rerender(<DialAndDncPanel {...defaults} user={OPERATOR_USER} onInitiateCall={onInitiateCall}
+      onAddDnc={onAddDnc} dncEntries={[{ id: "d1", phone: "+15550100111", reason: "caller_opt_out" }]} />);
+    expect(dialButton).not.toBeDisabled();
+    fireEvent.click(dialButton);
+    await waitFor(() => expect(onInitiateCall).toHaveBeenCalledWith({
+      phone_number: "+15550100100", agent_id: SAMPLE_AGENT.id, permission_id: PERMISSION_ID,
+    }));
+    expect(await screen.findByText(/Offline call simulated for number ending 0100/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Approved Permission ID")).toHaveValue("");
+    expect(dialButton).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Phone Number"), {
-      target: { value: "+15550100100" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Call Now" }));
-
-    await waitFor(() => {
-      expect(onInitiateCall).toHaveBeenCalledWith({
-        phone_number: "+15550100100",
-        agent_id: SAMPLE_AGENT.id,
-        lead_name: undefined,
-      });
-    });
-
-    fireEvent.change(screen.getByLabelText("DNC Phone Number"), {
-      target: { value: "+15550100100" },
-    });
+    fireEvent.change(screen.getByLabelText("DNC Phone Number"), { target: { value: "+15550100100" } });
     fireEvent.click(screen.getByRole("button", { name: "Add to DNC List" }));
-    await waitFor(() => {
-      expect(onAddDnc).toHaveBeenCalledWith({
-        phone_number: "+15550100100",
-        reason: "manual_opt_out",
-      });
-    });
+    await waitFor(() => expect(onAddDnc).toHaveBeenCalledWith({ phone_number: "+15550100100", reason: "manual_opt_out" }));
+    expect(screen.getByText("Number ending 0111")).toBeInTheDocument();
+    expect(screen.queryByText("+15550100111")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /remove/i })).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove +15550100111 from DNC list" }));
-    await waitFor(() => {
-      expect(onRemoveDnc).toHaveBeenCalledWith("+15550100111");
-    });
+  it("does not display a live or unknown API response as a successful simulation", async () => {
+    const onInitiateCall = vi.fn().mockResolvedValue({ call_sid: "UNEXPECTED", status: "queued", mode: "live" });
+    render(<DialAndDncPanel {...defaults} user={OPERATOR_USER} onInitiateCall={onInitiateCall} />);
+    fireEvent.change(screen.getByLabelText("Phone Number"), { target: { value: "+15550100100" } });
+    fireEvent.change(screen.getByLabelText("Approved Permission ID"), { target: { value: PERMISSION_ID } });
+    fireEvent.click(screen.getByRole("button", { name: "Simulate Call" }));
+    expect(await screen.findByText(/Unexpected API mode/)).toBeInTheDocument();
+    expect(screen.queryByText(/Offline call simulated/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Approved Permission ID")).toHaveValue("");
+  });
+
+  it("restricts external receipt approval and contact-state inspection to admins, masks results and clears receipt", async () => {
+    const onApproveContactPermission = vi.fn().mockResolvedValue({ permission_id: PERMISSION_ID,
+      phone_last_four: "0100", agent_id: SAMPLE_AGENT.id, expires_at: 1798761600, review_of: "call:synthetic-123" });
+    const onGetContactPermissionStatus = vi.fn().mockResolvedValue({ phone_last_four: "0100",
+      last_contact_ref: "call:synthetic-123", last_contact_at: 1798372800, permanent_dnc: true, pending_review: true, active_session: true });
+    const { rerender } = render(<DialAndDncPanel {...defaults} user={OPERATOR_USER} onApproveContactPermission={onApproveContactPermission} onGetContactPermissionStatus={onGetContactPermissionStatus} />);
+    expect(screen.queryByLabelText("Signed external permission receipt")).not.toBeInTheDocument();
+    rerender(<DialAndDncPanel {...defaults} user={ADMIN_USER} onApproveContactPermission={onApproveContactPermission} onGetContactPermissionStatus={onGetContactPermissionStatus} />);
+    fireEvent.change(screen.getByLabelText("Contact status phone number"), { target: { value: "+15550100100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check Contact Status" }));
+    expect(await screen.findByText("Permanent DNC: Blocked")).toBeInTheDocument();
+    expect(screen.getByText("Pending review: Yes — do not dial")).toBeInTheDocument();
+    expect(screen.getByText("Active session: Yes — do not dial")).toBeInTheDocument();
+    expect(screen.getByText("call:synthetic-123")).toBeInTheDocument();
+    expect(screen.getByLabelText("Contact status phone number")).toHaveValue("");
+    expect(onGetContactPermissionStatus).toHaveBeenCalledWith("+15550100100");
+    const receiptInput = screen.getByLabelText("Signed external permission receipt");
+    expect(receiptInput).toHaveAttribute("type", "password");
+    fireEvent.change(receiptInput, { target: { value: "synthetic.jwt.receipt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify and Approve Permission" }));
+    expect(await screen.findByText(PERMISSION_ID)).toBeInTheDocument();
+    expect(receiptInput).toHaveValue("");
+    expect(onApproveContactPermission).toHaveBeenCalledWith("synthetic.jwt.receipt");
+    expect(screen.queryByText("synthetic.jwt.receipt")).not.toBeInTheDocument();
+  });
+
+  it("allows API-key admins to inspect contact status but not approve receipts", () => {
+    render(<DialAndDncPanel {...defaults} user={{ ...ADMIN_USER, auth_method: "api_key" }} />);
+    expect(screen.getByLabelText("Contact status phone number")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Signed external permission receipt")).not.toBeInTheDocument();
+    expect(screen.getByText(/API-key sessions are inspection-only/)).toBeInTheDocument();
+  });
+
+  it("audits a specific masked grant and allows a named admin to revoke with a case reference", async () => {
+    const onGetContactPermissionAudit = vi.fn().mockResolvedValue({ permission_id: PERMISSION_ID, phone_last_four: "0100", channel: "voice", purpose: "loan_followup", issued_at: 1798372800, expires_at: 1798376400, approved_by: "admin-1", approved_at: 1798372801, consumed_at: null, revoked_at: null, call_sid: null });
+    const onRevokeContactPermission = vi.fn().mockResolvedValue({ revoked: true });
+    const { rerender } = render(<DialAndDncPanel {...defaults} user={{ ...ADMIN_USER, auth_method: "api_key" }} onGetContactPermissionAudit={onGetContactPermissionAudit} onRevokeContactPermission={onRevokeContactPermission} />);
+    fireEvent.change(screen.getByLabelText("Permission ID to audit"), { target: { value: PERMISSION_ID } });
+    fireEvent.click(screen.getByRole("button", { name: "Inspect Permission Audit" }));
+    expect(await screen.findByText(/Number ending 0100 · voice/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke This Permission Permanently" })).not.toBeInTheDocument();
+    rerender(<DialAndDncPanel {...defaults} user={ADMIN_USER} onGetContactPermissionAudit={onGetContactPermissionAudit} onRevokeContactPermission={onRevokeContactPermission} />);
+    // Authentication-method changes clear stale inspected grant state.
+    expect(screen.queryByText(/Number ending 0100 · voice/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Permission ID to audit"), { target: { value: PERMISSION_ID } });
+    fireEvent.click(screen.getByRole("button", { name: "Inspect Permission Audit" }));
+    expect(await screen.findByRole("button", { name: "Revoke This Permission Permanently" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Revocation evidence reference"), { target: { value: "case/review-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Revoke This Permission Permanently" }));
+    expect(await screen.findByText(/Permission revocation confirmed/)).toBeInTheDocument();
+    expect(onRevokeContactPermission).toHaveBeenCalledWith(PERMISSION_ID, "case/review-1");
+    expect(screen.queryByRole("button", { name: "Revoke This Permission Permanently" })).not.toBeInTheDocument();
+  });
+
+  it("does not echo a rejected receipt or server error that may contain it", async () => {
+    const onApproveContactPermission = vi.fn().mockRejectedValue(new Error("rejected synthetic.jwt.receipt"));
+    render(<DialAndDncPanel {...defaults} user={ADMIN_USER} onApproveContactPermission={onApproveContactPermission} />);
+    const input = screen.getByLabelText("Signed external permission receipt");
+    fireEvent.change(input, { target: { value: "synthetic.jwt.receipt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify and Approve Permission" }));
+    expect(await screen.findByText(/Permission approval could not be confirmed/)).toBeInTheDocument();
+    expect(screen.queryByText(/synthetic.jwt.receipt/)).not.toBeInTheDocument();
+    expect(input).toHaveValue("");
   });
 });
 

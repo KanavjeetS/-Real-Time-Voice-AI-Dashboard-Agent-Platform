@@ -5,7 +5,18 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, Uuid
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -128,6 +139,100 @@ class DNCEntry(Base):
     source: Mapped[str] = mapped_column(String(30), default="manual")
     created_by: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class ContactReview(Base):
+    """Pending first-party contact restriction; no raw speech or transcript retained here."""
+
+    __tablename__ = "contact_reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    call_sid: Mapped[str | None] = mapped_column(String(50))
+    turn_index: Mapped[int | None] = mapped_column(Integer)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[str | None] = mapped_column(String(64))
+    evidence_ref: Mapped[str | None] = mapped_column(String(120))
+
+
+class ContactState(Base):
+    """Single deployment contact lock and latest attempt / signed media marker."""
+
+    __tablename__ = "contact_states"
+    __table_args__ = (
+        CheckConstraint("revision >= 0", name="ck_contact_states_revision"),
+        CheckConstraint(
+            "(last_contact_ref IS NULL AND last_contact_at IS NULL) OR "
+            "(last_contact_ref IS NOT NULL AND last_contact_at IS NOT NULL)",
+            name="ck_contact_states_marker",
+        ),
+    )
+
+    phone: Mapped[str] = mapped_column(String(20), primary_key=True)
+    revision: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    last_contact_ref: Mapped[str | None] = mapped_column(String(80))
+    last_contact_at: Mapped[int | None] = mapped_column(BigInteger)
+    active_call_sid: Mapped[str | None] = mapped_column(String(50))
+
+
+class ContactPermission(Base):
+    """Durable one-shot affirmative, scope-bound verifier receipt and audit trail."""
+
+    __tablename__ = "contact_permissions"
+    __table_args__ = (
+        CheckConstraint("expires_at > issued_at", name="ck_contact_permission_expiry"),
+        CheckConstraint(
+            "(consumed_at IS NULL AND consumed_by IS NULL AND call_sid IS NULL) OR "
+            "(consumed_at IS NOT NULL AND consumed_by IS NOT NULL AND call_sid IS NOT NULL)",
+            name="ck_contact_permission_consumption",
+        ),
+        CheckConstraint(
+            "(revoked_at IS NULL AND revoked_by IS NULL AND revoke_ref IS NULL) OR "
+            "(revoked_at IS NOT NULL AND revoked_by IS NOT NULL AND revoke_ref IS NOT NULL)",
+            name="ck_contact_permission_revocation",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    deployment: Mapped[str] = mapped_column(String(64), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(40), nullable=False)
+    issuer: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_ref: Mapped[str] = mapped_column(String(120), nullable=False)
+    receipt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    verifier_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    issued_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    expires_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    approved_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    approved_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    review_of: Mapped[str | None] = mapped_column(String(80))
+    consumed_at: Mapped[int | None] = mapped_column(BigInteger)
+    consumed_by: Mapped[str | None] = mapped_column(String(64))
+    call_sid: Mapped[str | None] = mapped_column(String(50))
+    revoked_at: Mapped[int | None] = mapped_column(BigInteger)
+    revoked_by: Mapped[str | None] = mapped_column(String(64))
+    revoke_ref: Mapped[str | None] = mapped_column(String(120))
+
+
+class ContactSessionClosure(Base):
+    """Externally attested recovery of a crashed/unreconciled contact session."""
+
+    __tablename__ = "contact_session_closures"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    call_sid: Mapped[str] = mapped_column(String(50), nullable=False)
+    deployment: Mapped[str] = mapped_column(String(64), nullable=False)
+    issuer: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_ref: Mapped[str] = mapped_column(String(120), nullable=False)
+    receipt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    issued_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    expires_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reconciled_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    reconciled_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class CallbackBooking(Base):

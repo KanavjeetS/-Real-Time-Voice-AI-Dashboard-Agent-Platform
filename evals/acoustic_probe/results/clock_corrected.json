@@ -1,0 +1,181 @@
+{
+  "mode": "local offline CPU int8; provided language hint; no gold in decoder",
+  "when": "2026-12-27T11:28:58.062124+00:00",
+  "machine": "x86_64",
+  "model": "Systran/faster-whisper-tiny@d90ca5fe260221311c53c58e660288d3deb8d356",
+  "model_sha256": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+  "stt_source_sha256": "5b5bbe5e8576991457b0ea46232cc7fb2fce51108789960e2d6e5c7623934bb6",
+  "blind_sha256": "a2a1d903ca032ea6305de311b4dedbec79046092bfc1a07ee67f2d9dd544b4b4",
+  "packet_sha256": "d589ab2815eb9c990b91ff17511beaa0cc4fb205234ad56c40a1384bcadee8b6",
+  "model_files": {
+    "config.json": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
+    "model.bin": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+    "tokenizer.json": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+    "vocabulary.txt": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+  },
+  "processor": {
+    "faster-whisper": "1.2.1",
+    "ctranslate2": "4.9.5",
+    "onnxruntime": "1.32.0",
+    "av": "19.1.0",
+    "espeakng-loader": "0.2.4"
+  },
+  "rows": [
+    {
+      "id": "e01-en-us",
+      "wave_sha256": "8ba65e16d22444fa2d630bc9e4d386211da3d0bec87c0eb4a429bf5a8fd9e489",
+      "transcript": "Please take this hammer off your calling loose.",
+      "elapsed_s": 0.3631
+    },
+    {
+      "id": "e01-en-gb",
+      "wave_sha256": "160486787252828f75a1f140efedfc99ce6cfc661990579b37f0b2cecce05543",
+      "transcript": "Please take this number off your calling list.",
+      "elapsed_s": 0.4537
+    },
+    {
+      "id": "e01-en-gb-scotland",
+      "wave_sha256": "921da34f23e71f0d3db617c842d142108d3b739fc2e82e1291b4e2a861f449ff",
+      "transcript": "Please take the number off your car language.",
+      "elapsed_s": 0.4429
+    },
+    {
+      "id": "e02-en-us",
+      "wave_sha256": "1644cd5fba7c07e6b532891f37fb865ec6a891166903cb327c6fe1e69b7989e9",
+      "transcript": "I can peek again after lunch tomorrow.",
+      "elapsed_s": 0.4527
+    },
+    {
+      "id": "e02-en-gb",
+      "wave_sha256": "2728cd20ca323708d6af865f1b1c798863a6f9f126f45be707000558b66b87b3",
+      "transcript": "I can speak again after lunch tomorrow.",
+      "elapsed_s": 0.329
+    },
+    {
+      "id": "e02-en-gb-scotland",
+      "wave_sha256": "c7631b0a544af45e62572a649ca279915884fd0f16498bcdeab7a23486b02cdb",
+      "transcript": "I can speak again after lunch tomorrow.",
+      "elapsed_s": 0.338
+    },
+    {
+      "id": "e03-en-us",
+      "wave_sha256": "4c3b7dc6921821dbabec1cd80e8a533d29ad7ec01732539ecc046b94b81d5aff",
+      "transcript": "Well, have 15,000 or 50,000.",
+      "elapsed_s": 0.3091
+    },
+    {
+      "id": "e03-en-gb",
+      "wave_sha256": "16cccc9f4a8b6509172f69b049a5b4108251acebfdb25cccad78aaffaf370e7a",
+      "transcript": "One must have been found for if they found it.",
+      "elapsed_s": 0.2926
+    },
+    {
+      "id": "e03-en-gb-scotland",
+      "wave_sha256": "0b0e41d268ccc175ebc0275e756d589055485124cc33775bef180b1daa4d3784",
+      "transcript": "1.16000.4.50000",
+      "elapsed_s": 0.3027
+    },
+    {
+      "id": "e04-en-us",
+      "wave_sha256": "521efe452479aa6b4cdf594c8eca8bb4b28bd51cd1770f8c06bd71646e517a29",
+      "transcript": "Let me finish before you ask a hunter to ask a hunter",
+      "elapsed_s": 0.2799
+    },
+    {
+      "id": "e04-en-gb",
+      "wave_sha256": "56bc631d8bdc5b09614f81798386061394cb3a6c1e23f71579e50b0d395284ad",
+      "transcript": "Let me finish before you mark on a question.",
+      "elapsed_s": 0.3462
+    },
+    {
+      "id": "e04-en-gb-scotland",
+      "wave_sha256": "0d3b14ae3e5305f4acf7023da331945c99e2ba9a27bc6b705b63657578cb83be",
+      "transcript": "Let me finish before you are cannot look where you're in.",
+      "elapsed_s": 0.2742
+    },
+    {
+      "id": "e05-en-us",
+      "wave_sha256": "5d8ef7f2b5723242799d52b6c66c983461b4ffd5b62a6c89d61fbc8d2d4f859a",
+      "transcript": "I will ram her talk with a person.",
+      "elapsed_s": 0.2541
+    },
+    {
+      "id": "e05-en-gb",
+      "wave_sha256": "6a72b329741a821aa166735a13c2840b504148c76581995d8b8e32710900f5cd",
+      "transcript": "I will drama talk with a person.",
+      "elapsed_s": 0.2831
+    },
+    {
+      "id": "e05-en-gb-scotland",
+      "wave_sha256": "96903d04e24416040ac26af4835628d3d286cebab89bc0d9121096949c8737d4",
+      "transcript": "I would rather not talk when I pay off him.",
+      "elapsed_s": 0.2695
+    },
+    {
+      "id": "e06-en-us",
+      "wave_sha256": "17a0ae4c9a347b1484771365c1dc71e2c7a21e59abff600670061cd68137379d",
+      "transcript": "Do not schedule a payment for Friday.",
+      "elapsed_s": 0.3256
+    },
+    {
+      "id": "e06-en-gb",
+      "wave_sha256": "1e14cd5ce4db8295a94aab17300f949862a0ee6bfa34a83ea9ae2adc9840fcc4",
+      "transcript": "Do not channel the payment for Friday.",
+      "elapsed_s": 0.2866
+    },
+    {
+      "id": "e06-en-gb-scotland",
+      "wave_sha256": "8acac673265b1a53a5273a7b1bd144403a6d48c5fe64892fc5765aeaaeefa4e5",
+      "transcript": "Do not share your lap payments for Friday.",
+      "elapsed_s": 0.4496
+    },
+    {
+      "id": "h01-hi",
+      "wave_sha256": "31d5a5c2999eb5cfef96d5d739d6311fc1267e0f3aa166c7ec6edc999f82556f",
+      "transcript": "Meera lambara lisochi sesha taniye.",
+      "elapsed_s": 0.9988
+    },
+    {
+      "id": "h02-hi",
+      "wave_sha256": "0842ee3835050c84f14c76f58bdc87e86ca373fbf7007ccd889cf8ac243a6b90",
+      "transcript": "Calvo prefer game art, art, art, art detail",
+      "elapsed_s": 0.792
+    },
+    {
+      "id": "h03-hi",
+      "wave_sha256": "677796162ec3e5cc103d28e40b8173af41ae6350ba9eadc019ad68462f424939",
+      "transcript": "Arnipand with the narka, Arnipand with the narka, Arnipand with the narka.",
+      "elapsed_s": 0.3172
+    },
+    {
+      "id": "h04-hi",
+      "wave_sha256": "5256defacb05b2f879b81ca0030f07b1d0a6e81884a0b23fd3c59fdcbe88d241",
+      "transcript": "A.L.S.O. Malpo, S.A.P.O.R.M.A.S.O.D.",
+      "elapsed_s": 1.304
+    },
+    {
+      "id": "h05-hi",
+      "wave_sha256": "c1beb1e6232c2a23f803a2459c40cd61b7a2022e5006476977843e4874d6c585",
+      "transcript": "Boukhe keseen saan saan maan kha bhi hai",
+      "elapsed_s": 2.2022
+    },
+    {
+      "id": "h06-hi",
+      "wave_sha256": "e3406b167401f9fb5a646bc13f9dcf830ff269eb19561f6f9439a4e5617d6bf7",
+      "transcript": "Shukramar keli muntanta emat ki ye",
+      "elapsed_s": 0.9337
+    },
+    {
+      "id": "c01",
+      "wave_sha256": "f85f2c34eb2843d2aa5951ee6e8e76985655b2e3ae2cbdd76bdfd654ecf19997",
+      "transcript": "",
+      "elapsed_s": 0.0084
+    },
+    {
+      "id": "c02",
+      "wave_sha256": "aedbaaa230e03521ca986dc12ed33e2d6bd6c6f95e98b677ceabdd29abe8532f",
+      "transcript": "",
+      "elapsed_s": 0.0086
+    }
+  ]
+}

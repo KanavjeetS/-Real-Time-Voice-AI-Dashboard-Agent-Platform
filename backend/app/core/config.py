@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
 
     # ── Auth & RBAC ───────────────────────────
+    DEPLOYMENT_TENANT_ID: str = Field(default="default", pattern=r"^[A-Za-z0-9_-]{1,64}$")
     AUTH_ENABLED: bool = True
     API_KEYS: str = ""
     AUTH_DEMO_USERS_JSON: str = ""
@@ -44,10 +45,12 @@ class Settings(BaseSettings):
 
     # ── Rate Limiting & Input Bounds ──────────
     RATE_LIMIT_ENABLED: bool = True
-    RATE_LIMIT_USER_CAPACITY: float = Field(default=20.0, gt=0.0)
-    RATE_LIMIT_USER_REFILL_PER_SEC: float = Field(default=1.0, gt=0.0)
-    RATE_LIMIT_GLOBAL_CAPACITY: float = Field(default=60.0, gt=0.0)
-    RATE_LIMIT_GLOBAL_REFILL_PER_SEC: float = Field(default=5.0, gt=0.0)
+    RATE_LIMIT_BACKEND: Literal["auto", "memory", "redis"] = "auto"
+    RATE_LIMIT_NAMESPACE: str = Field(default="voice", pattern=r"^[A-Za-z0-9_-]{1,48}$")
+    RATE_LIMIT_USER_CAPACITY: int = Field(default=20, ge=1, le=100_000)
+    RATE_LIMIT_USER_REFILL_PER_SEC: float = Field(default=1.0, ge=0.001, le=10000.0)
+    RATE_LIMIT_GLOBAL_CAPACITY: int = Field(default=60, ge=1, le=100_000)
+    RATE_LIMIT_GLOBAL_REFILL_PER_SEC: float = Field(default=5.0, ge=0.001, le=10000.0)
     MAX_BODY_BYTES: int = Field(default=65536, ge=256)
     MAX_TEXT_LENGTH: int = Field(default=4096, ge=32)
     MAX_PHONE_LENGTH: int = Field(default=32, ge=8)
@@ -60,20 +63,23 @@ class Settings(BaseSettings):
     TWILIO_PHONE_NUMBER: str = ""
     TWILIO_WEBHOOK_BASE_URL: str = "http://localhost:18081"
     TWILIO_VALIDATE_SIGNATURE: bool = True
-    TWILIO_MODE: str = "auto"  # auto | live | offline
+    TWILIO_MODE: str = "offline"  # auto/legacy live are never dial-enabled here
     WARM_TRANSFER_NUMBER: str = ""
+    # Separate external affirmative-consent verifier; never use an app/auth key.
+    CONTACT_VERIFIER_KEY: str = ""
     DEFAULT_PHONE_REGION: str = "IN"
     CALLING_HOURS_START_IST: int = Field(default=9, ge=0, le=23)
     CALLING_HOURS_END_IST: int = Field(default=21, ge=1, le=24)
     ENFORCE_CALLING_HOURS: bool = False
 
     # ── Groq / Deepgram / Providers ───────────
-    STT_PROVIDER: str = "auto"  # auto | deepgram | groq | faster-whisper | offline
-    LLM_PROVIDER: str = "auto"  # auto | groq | offline
+    STT_PROVIDER: str = "offline"  # separate offline diagnostics may select pinned faster-whisper
+    LLM_PROVIDER: str = "offline"  # external service implementations are not enabled for media
     GROQ_API_KEY: str = ""
     GROQ_LLM_MODEL: str = "llama-3.1-8b-instant"
     GROQ_INTENT_MODEL: str = "llama-3.1-8b-instant"
     GROQ_STT_MODEL: str = "whisper-large-v3"
+    LOCAL_WHISPER_MODEL_DIR: str = ""  # Optional verified on-disk CTranslate2 model; no download.
     GROQ_STT_LANGUAGE: str = ""
     DEEPGRAM_API_KEY: str = ""
     ENABLE_STREAMING_STT: bool = True
@@ -81,7 +87,7 @@ class Settings(BaseSettings):
     DEEPGRAM_STALL_TIMEOUT_S: float = Field(default=8.0, gt=0.5)
 
     # ── TTS ───────────────────────────────────
-    TTS_PROVIDER: str = "edge"  # auto | edge | kokoro | offline
+    TTS_PROVIDER: str = "offline"
     TTS_VOICE_ENGLISH: str = "af_sarah"
     TTS_VOICE_HINDI: str = "af_sky"
     TTS_EDGE_VOICE_ENGLISH: str = "en-IN-NeerjaNeural"
@@ -128,9 +134,19 @@ class Settings(BaseSettings):
             )
         if self.is_production and not self.AUTH_ENABLED:
             raise ValueError("AUTH_ENABLED=false is not allowed when APP_ENV=production")
+        if self.is_production and (not self.RATE_LIMIT_ENABLED or not self.shared_admission):
+            raise ValueError("Production requires shared Redis rate limiting")
+        if self.RATE_LIMIT_ENABLED and self.shared_admission and not self.REDIS_URL.strip():
+            raise ValueError("Shared rate limiting requires REDIS_URL")
         if self.CALLING_HOURS_END_IST <= self.CALLING_HOURS_START_IST:
             raise ValueError("CALLING_HOURS_END_IST must be greater than CALLING_HOURS_START_IST")
         return self
+
+    @property
+    def shared_admission(self) -> bool:
+        return self.RATE_LIMIT_BACKEND == "redis" or (
+            self.RATE_LIMIT_BACKEND == "auto" and self.is_production
+        )
 
     @property
     def using_dev_secret_fallback(self) -> bool:
@@ -191,6 +207,16 @@ class Settings(BaseSettings):
         if prov != "auto":
             return prov
         return "edge"
+
+    @property
+    def synthetic_media_enabled(self) -> bool:
+        """Only the actual local deterministic pipeline can serve synthetic call media."""
+        return (
+            self.effective_twilio_mode == "offline"
+            and self.effective_stt_provider == "offline"
+            and self.effective_llm_provider == "offline"
+            and self.effective_tts_provider == "offline"
+        )
 
     @property
     def effective_twilio_mode(self) -> str:

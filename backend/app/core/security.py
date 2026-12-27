@@ -112,6 +112,8 @@ _SENSITIVE_KEYS = frozenset(
         "from",
         "from_",
         "recording_url",
+        "receipt",
+        "contact_verifier_key",
         "sig",
     }
 )
@@ -214,6 +216,22 @@ def validate_agent_id(agent_id: str) -> str:
     if not _SAFE_AGENT_ID_RE.match(cleaned):
         raise ValueError("Invalid agent_id format")
     return cleaned
+
+
+def is_local_synthetic_peer(host: str | None) -> bool:
+    """Require a loopback connection for the synthetic media protocol.
+
+    This supplements, not replaces, private-network ingress controls: do not
+    proxy a public provider through a loopback reverse proxy.
+    """
+    import ipaddress
+
+    if host == "testclient" and not settings.is_production:
+        return True  # Starlette in-process test transport, never a real remote socket.
+    try:
+        return ipaddress.ip_address(host or "").is_loopback
+    except ValueError:
+        return False
 
 
 def escape_xml_attr(value: str) -> str:
@@ -321,7 +339,7 @@ def get_user_store() -> dict[str, UserAccount]:
 def authenticate_user(username: str, password: str) -> AuthPrincipal | None:
     """Authenticate username/password using constant-time PBKDF2 verification."""
     user = get_user_store().get(username.strip())
-    if user is None:
+    if user is None or (settings.is_production and user.tenant_id != settings.DEPLOYMENT_TENANT_ID):
         return None
     if not verify_password(password, user.password_hash):
         return None
@@ -416,7 +434,7 @@ def verify_api_key_principal(candidate: str | None) -> AuthPrincipal | None:
         user_id=f"apikey-{cid}",
         username=f"api-key-{cid[:8]}",
         role=matched_role,
-        tenant_id="default",
+        tenant_id=settings.DEPLOYMENT_TENANT_ID,
         auth_method="api_key",
     )
 
@@ -433,6 +451,13 @@ def extract_bearer_or_api_key(
         if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
             bearer = parts[1].strip()
     return api_key, bearer
+
+
+def _deployment_principal(principal: AuthPrincipal) -> AuthPrincipal:
+    # Roles scope capabilities; the CRM DB itself is intentionally single-organization.
+    if settings.is_production and principal.tenant_id != settings.DEPLOYMENT_TENANT_ID:
+        raise HTTPException(status_code=403, detail="Credentials are outside this deployment")
+    return principal
 
 
 async def get_current_principal(
@@ -453,17 +478,17 @@ async def get_current_principal(
     if bearer:
         principal = verify_access_token(bearer)
         if principal is not None:
-            return principal
+            return _deployment_principal(principal)
         # Allow X-API-Key style keys passed via Authorization: Bearer <key> too
         api_principal = verify_api_key_principal(bearer)
         if api_principal is not None:
-            return api_principal
+            return _deployment_principal(api_principal)
         raise HTTPException(status_code=401, detail="Invalid or expired bearer token")
 
     if api_key:
         api_principal = verify_api_key_principal(api_key)
         if api_principal is not None:
-            return api_principal
+            return _deployment_principal(api_principal)
         raise HTTPException(status_code=403, detail="Invalid API key")
 
     raise HTTPException(status_code=401, detail="Authentication credentials required")
@@ -511,12 +536,14 @@ def create_stream_token(
     agent_id: str = "",
     *,
     ttl_seconds: int | None = None,
+    phone_number: str = "",
 ) -> str:
     """Create a short-lived HMAC-SHA256 token for authenticating ``WS /api/v1/ws/twilio``."""
     ttl = settings.STREAM_TOKEN_TTL_SECONDS if ttl_seconds is None else ttl_seconds
     payload = {
         "call_sid": call_sid,
         "agent_id": agent_id,
+        "phone": phone_number,
         "exp": int(time.time()) + ttl,
         "nonce": secrets.token_hex(8),
     }
@@ -531,7 +558,7 @@ def create_stream_token(
 
 def verify_stream_token(token: str | None) -> dict[str, Any] | None:
     """Verify short-lived HMAC-SHA256 WebSocket stream token."""
-    if not token or "." not in token:
+    if not token or not token.isascii() or len(token) >= 500 or "." not in token:
         return None
     try:
         encoded, sig = token.split(".", 1)

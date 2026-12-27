@@ -3,7 +3,7 @@ import type {
   AgentUpdate,
   CallbackCreateRequest,
   DNCAddRequest,
-  InitiateCallRequest,
+  InitiateCallRequest as GeneratedInitiateCallRequest,
   LoginRequest,
   LoginResponse,
   MeResponse,
@@ -16,13 +16,58 @@ export type {
   AgentUpdate,
   CallbackCreateRequest,
   DNCAddRequest,
-  InitiateCallRequest,
   LoginRequest,
   LoginResponse,
   MeResponse,
   SimulatorRunRequest,
   WarmTransferRequest,
 };
+
+// The UI requires an explicit agent and one-shot server-issued permission even if
+// an older generated schema is cached locally during an incremental upgrade.
+export type InitiateCallRequest = GeneratedInitiateCallRequest & {
+  agent_id: string;
+  permission_id: string;
+};
+
+export interface ContactPermissionApproval {
+  permission_id: string;
+  phone_last_four: string;
+  agent_id: string;
+  expires_at: number;
+  review_of: string | null;
+}
+
+export interface ContactPermissionAudit extends ContactPermissionApproval {
+  channel: string;
+  purpose: string;
+  issuer: string;
+  evidence_ref: string;
+  issued_at: number;
+  approved_at: number;
+  approved_by: string;
+  consumed_at: number | null;
+  consumed_by: string | null;
+  call_sid: string | null;
+  revoked_at: number | null;
+  revoked_by: string | null;
+  revoke_ref: string | null;
+}
+
+export interface ContactPermissionStatus {
+  phone_last_four: string;
+  last_contact_ref: string | null;
+  last_contact_at: number | null;
+  permanent_dnc: boolean;
+  pending_review: boolean;
+  active_session: boolean;
+}
+
+export interface InitiatedCall {
+  call_sid: string;
+  status: string;
+  mode?: string;
+}
 
 export type TabId = "dial" | "calls" | "analytics" | "agents" | "system";
 export type UserRole = "viewer" | "operator" | "admin";
@@ -227,4 +272,8 @@ export function previewE164(raw: string): string | null {
     return `+91${digits.slice(1)}`;
   }
   return null;
+}
+
+export function isPermissionId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }

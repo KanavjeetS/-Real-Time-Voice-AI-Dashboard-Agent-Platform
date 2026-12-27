@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from simulator.run import run_simulation_batch
 
+from app.core.config import settings
 from app.core.security import AuthPrincipal, require_operator
 
 router = APIRouter()
@@ -28,6 +29,10 @@ async def trigger_simulator_run(
     _principal: AuthPrincipal = Depends(require_operator),
 ) -> dict[str, Any]:
     """Run synthetic audio WS simulation batch (operator+ only)."""
+    if not settings.synthetic_media_enabled:
+        raise HTTPException(
+            status_code=503, detail="Synthetic simulator requires offline providers"
+        )
     if payload.calls > 50 and request.app is not None:
         raise HTTPException(status_code=422, detail="Maximum 50 calls via HTTP API")
     return await run_simulation_batch(

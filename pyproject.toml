@@ -131,6 +131,9 @@ dev = [
 ]
 
 [tool.coverage.run]
+# SQLAlchemy async sessions switch through greenlet; the default tracer loses
+# executed statements after those switches. Preserve the same line-coverage gate.
+concurrency = ["thread", "greenlet"]
 source = ["backend", "simulator"]
 omit = ["backend/log_config.json"]
 

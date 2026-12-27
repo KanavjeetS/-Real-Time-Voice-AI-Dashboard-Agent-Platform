@@ -1,38 +1,40 @@
 <div align="center">
 
+[What has actually been verified: signed local protocol sessions, native quotas, durable one-shot consent gates and speech evidence](docs/voice-verification.md). **Research candidate: live telephone initiation, media and transfer are disabled.** The Nov 30 simulator tables below are historical development data, not a multilingual consent benchmark.
+
 # AI Calling Agent
 
-### Real-time voice AI for outbound calls, CRM, and live analytics
+### Real-time voice AI protocol, CRM, and synthetic-call analytics
 
-[![Next.js](https://img.shields.io/badge/Next.js-14-000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Python-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Twilio](https://img.shields.io/badge/Twilio-Voice-F22F46?style=for-the-badge&logo=twilio&logoColor=white)](https://www.twilio.com/)
 [![Groq](https://img.shields.io/badge/Groq-LLM%20%2B%20STT-f55036?style=for-the-badge)](https://groq.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-violet?style=for-the-badge)](LICENSE)
 
-**[Live Dashboard](https://frontend-omega-six-37.vercel.app)** · **[Technical Architecture](docs/ARCHITECTURE.md)** · **[Documentation](docs/README.md)** · **[Deploy Guide](docs/VERCEL_DEPLOY.md)**
+**[Existing deployed frontend (previous release, not this candidate)](https://calling-ai-agent-ten.vercel.app)** · **[Technical Architecture](docs/ARCHITECTURE.md)** · **[Documentation](docs/README.md)** · **[Deploy Guide](docs/VERCEL_DEPLOY.md)**
 
 
 ---
 
 ## Overview
 
-**AI Calling Agent** is a bilingual voice-agent platform for **English and Hindi**. A Next.js dashboard controls calls; a FastAPI WebSocket receives Twilio Media Streams and connects transcription, dialogue, and speech synthesis.
+**AI Calling Agent** is a bilingual voice-agent platform for **English and Hindi**. A Next.js dashboard demonstrates the signed Media Streams protocol; a FastAPI WebSocket connects transcription, dialogue, and speech synthesis in offline simulation. Actual caller consent and carrier performance have not been validated. An administrator must independently verify a one-shot contact permission even for the offline dial stub; no unknown or reused permission is accepted.
 
 For an engineering review, start with the [voice pipeline](docs/ARCHITECTURE.md#6-real-time-voice-pipeline) and the [latency measurement guide](docs/LATENCY.md). The numbers in that guide are targets or illustrative examples, not verified production benchmarks.
 
 | Capability | Detail |
 |------------|--------|
-| **Voice pipeline** | Twilio Media Streams → STT → LLM → TTS with barge-in |
+| **Voice pipeline** | Signed Twilio-compatible local Media Streams → STT → LLM → TTS with barge-in |
 | **Intelligence** | State machine, objections, intent scoring, escalation |
-| **Enterprise** | Supabase CRM, call transcripts, Slack hot-lead alerts |
+| **Engineering** | PostgreSQL/SQLite CRM, attributed permission audit, durable contact safeguards |
 | **Scale** | Redis queue, background workers, Prometheus metrics |
 
 ---
 
 ## Technical architecture
 
-The platform is a **four-layer voice AI system**: real-time telephony (Twilio + WebSocket), agentic dialogue (state machine + memory), enterprise CRM (PostgreSQL), and async scale-out (Redis workers + Prometheus).
+The conceptual platform is a **four-layer voice AI system** (carrier and external-provider paths shown below are architectural intent, not enabled or validated in this candidate): real-time telephony (Twilio + WebSocket), agentic dialogue (state machine + memory), enterprise CRM (PostgreSQL), and async scale-out (Redis workers + Prometheus).
 
 ```mermaid
 flowchart TB
@@ -81,26 +83,26 @@ git clone https://github.com/KanavjeetS/-Real-Time-Voice-AI-Dashboard-Agent-Plat
 cd ./-Real-Time-Voice-AI-Dashboard-Agent-Platform
 cp .env.example .env
 # Set distinct POSTGRES_PASSWORD and REDIS_PASSWORD values in .env.
-# Add provider credentials only for an authorized end-to-end test.
+# Keep all providers offline. Do not add real customer or carrier credentials.
 docker compose config --quiet
 docker compose up --build
 ```
 
 | Service | URL |
 |---------|-----|
-| Dashboard | http://localhost:3000 |
-| API | http://localhost:8000 |
-| Health | http://localhost:8000/health |
+| Dashboard | http://localhost:13000 |
+| API | http://localhost:18081 |
+| Health | http://localhost:18081/health |
 
 ## Verify local startup
 
-From a second terminal, run `curl -fsS http://localhost:8000/health`. This checks API startup without placing a call; it does not validate speech quality, latency, or provider connectivity.
+From a second terminal, run `curl -fsS http://localhost:18081/health`. This checks API startup without placing a call; it does not validate speech quality, latency, or provider connectivity.
 
-For end-to-end voice testing, use your own authorized test number and Twilio credentials. The [deployment guide](docs/VERCEL_DEPLOY.md) covers webhook setup. Do not commit `.env` or real call data.
+For end-to-end testing run the [offline simulator](docs/DEPLOYMENT.md). The REST dial stub additionally requires a verified one-shot receipt; see [contact permission protocol](docs/contact-permissions.md). Do not use real phone numbers, carrier credentials, recordings or customer data. Do not commit `.env`.
 
 ---
 
-## Deploy (24/7)
+## Deployment architecture (private staging only; no production promotion)
 
 | Component | Host |
 |-----------|------|
@@ -115,11 +117,7 @@ Full walkthrough: **[docs/VERCEL_DEPLOY.md](docs/VERCEL_DEPLOY.md)**
 
 ## Environment
 
-See [`.env.example`](.env.example). Required for calls:
-
-- `GROQ_API_KEY`
-- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`
-- `TWILIO_WEBHOOK_BASE_URL` (public HTTPS API URL)
+See [`.env.example`](.env.example). Use `TWILIO_MODE=offline` and offline STT, LLM, and TTS. The explicit REST dial stub is disabled without a separately configured `CONTACT_VERIFIER_KEY` and a fresh signed receipt; it can never reach a live carrier in this candidate. The signed synthetic transport simulator does not claim human consent. [Human read-speech results](evals/human_speech/README.md) show substantial recognition errors and an incomplete larger-model arm.
 
 ---
 

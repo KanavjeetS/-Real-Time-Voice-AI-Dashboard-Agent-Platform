@@ -1,0 +1,26 @@
+{
+  "protocol": "phone-acoustics-v1",
+  "source": "Newly authored synthetic non-personal utterances; MIT as part of this repository. No user, call, training or customer data.",
+  "voices": {"en": ["en-us", "en-gb", "en-gb-scotland"], "hi": ["hi"]},
+  "rate_wpm": 155,
+  "codec": "mono s16 waveform -> 8000 Hz G.711 mu-law -> decoded s16le; 0.25s leading/trailing silence",
+  "items": [
+    ["e01", "en", "Please take this number off your calling list."],
+    ["e02", "en", "I can speak again after lunch tomorrow."],
+    ["e03", "en", "Was that fifteen thousand or fifty thousand?"],
+    ["e04", "en", "Let me finish before you ask another question."],
+    ["e05", "en", "I would rather talk with a person."],
+    ["e06", "en", "Do not schedule a payment for Friday."],
+    ["h01", "hi", "मेरा नंबर अपनी सूची से हटा दीजिए।"],
+    ["h02", "hi", "कल दोपहर के बाद बात कर सकते हैं।"],
+    ["h03", "hi", "आपने पंद्रह हजार कहा या पचास हजार?"],
+    ["h04", "hi", "अगला सवाल पूछने से पहले मेरी बात सुनिए।"],
+    ["h05", "hi", "मुझे किसी इंसान से बात करनी है।"],
+    ["h06", "hi", "शुक्रवार के लिए भुगतान तय मत कीजिए।"]
+  ],
+  "negative_controls": ["one-second-silence", "one-second-steady-440hz-test-tone"],
+  "render": "eSpeak NG general language voices; no speaker reference, no cloning, no human recordings.",
+  "design": "12 original utterances; 6 English repeated with 3 deterministic synth settings, 6 Hindi one synth setting, 24 clips and 2 acoustic controls. Repeats are NOT independent speakers. Clean rendered full turns; words describing an interruption are NOT overlapping audio. No live PSTN, human accent accuracy or generalization claims.",
+  "comparison": "Same local pinned tiny multilingual recognizer, VAD on, beam 5, supplied language code but no text, no prompt, no examples, no tuning. Compare unchanged base transcribe function vs candidate WAV-decode fix on identical PCM. Baseline model differs ONLY by loading the same pinned local instance as the candidate. No reference text to decoder. Measure decoded output and wall duration; score only afterward. Preserve every empty/error/adverse and both negative controls.",
+  "metrics": "pooled WER=sum word Levenshtein edits/sum reference words; NFC casefold, Unicode punctuation -> spaces, whitespace split; no transliteration, numeric equivalence, or manual edits. Empty output counts all deletions. Separate whole-utterance exact matches and nonempty controls. Independent CLIP/SPEAKER population inference prohibited."
+}

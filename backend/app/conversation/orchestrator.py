@@ -17,6 +17,14 @@ from typing import Any
 
 import structlog
 
+from app.conversation.contact_policy import (
+    contact_clarification,
+    explicit_call_opt_out,
+    mentions_contact_change,
+    needs_contact_review,
+    promises_contact_change,
+)
+from app.conversation.contact_review import hold_for_review
 from app.conversation.escalation import EscalationPolicy
 from app.conversation.memory import ConversationMemory, MemoryStore
 from app.conversation.objections import detect_objection, objection_prompt
@@ -46,18 +54,6 @@ _CALLBACK_TIME_RE = re.compile(
     r"\d{1,2}(?::\d{2})?\s*(?:am|pm|baje|बजे)|morning|evening|afternoon|sham|subah)",
     re.I,
 )
-_DNC_EN_PHRASES = (
-    "stop calling",
-    "do not call",
-    "don't call",
-    "dont call",
-    "remove my number",
-    "take me off",
-    "put me on dnc",
-    "mat karo call",
-)
-_DNC_HI_PHRASES = ("कॉल मत करो", "नंबर हटाओ", "फोन मत करो", "मत करो कॉल")
-
 _AFFIRM_EN = ("yes", "yeah", "yep", "correct", "right", "confirmed", "confirm", "haan", "hanji")
 _AFFIRM_HI = ("हाँ", "हां", "जी", "सही", "ठीक है")
 _DENY_EN = ("no", "nope", "wrong", "incorrect", "nahi", "not")
@@ -101,6 +97,7 @@ class ConversationOrchestrator:
         *,
         phone_number: str = "",
         lead_id: str | None = None,
+        interrupted: bool = False,
     ) -> OrchestratorResult:
         _ = turn_index
         orch_start = time.monotonic()
@@ -110,7 +107,81 @@ class ConversationOrchestrator:
         # 1. Pre-LLM slot/objection/DNC extraction so context is ALWAYS injected
         dnc_requested = cls._detect_dnc_opt_out(user_text)
         if dnc_requested:
+            # A clear opt-out is not a generative decision. Write before confirming,
+            # and never tell a caller an in-memory fallback survived a restart.
+            receipt = (
+                await register_dnc_opt_out(
+                    phone_number, reason="caller_opt_out", source="opt_out_call"
+                )
+                if phone_number
+                else {}
+            )
+            durable = receipt.get("persisted") is True
             memory.dnc_requested = True
+            cls._apply_transition(memory, DialogueState.CLOSE)
+            await MemoryStore.save(memory)
+            if durable:
+                response = (
+                    "आपका नंबर डू-नॉट-कॉल सूची में जोड़ दिया गया है। धन्यवाद।"
+                    if language == "hi"
+                    else "I've added your number to our do-not-call list. Goodbye."
+                )
+            else:
+                log.warning("turn.opt_out_not_durable", call_sid=call_sid)
+                response = (
+                    "मैं अभी आपका अनुरोध दर्ज होने की पुष्टि नहीं कर सकती। मैं यह कॉल समाप्त कर रही हूँ।"
+                    if language == "hi"
+                    else "I can't confirm your opt-out was saved. I'll end this call now."
+                )
+            return OrchestratorResult(
+                response=response,
+                intent="not_interested",
+                intent_confidence=1.0,
+                intent_action="thank_and_end",
+                dialogue_state=memory.dialogue_state,
+                should_end_call=True,
+                notify_slack=False,
+                dnc_opt_out=True,
+            )
+
+        review = needs_contact_review(user_text)
+        if review:
+            held = await hold_for_review(phone_number, call_sid, turn_index)
+            if language == "hi":
+                review_message = (
+                    "समीक्षा पूरी होने तक अगली कॉल रोक दी गई है।"
+                    if held
+                    else "मैं अनुरोध दर्ज होने की पुष्टि नहीं कर सकती।"
+                )
+            else:
+                review_message = (
+                    "Future outbound calls are paused for human review."
+                    if held
+                    else "I can't confirm your preference was saved."
+                )
+            await MemoryStore.save(memory)
+            return OrchestratorResult(
+                response=review_message,
+                intent="contact_review",
+                intent_confidence=0.0,
+                intent_action="thank_and_end",
+                dialogue_state=memory.dialogue_state,
+                should_end_call=True,
+                notify_slack=False,
+            )
+        if mentions_contact_change(user_text):
+            # Ambiguous, negated, temporary, or third-party request. Neither a
+            # classifier nor a model is authorized to persist or claim a change.
+            await MemoryStore.save(memory)
+            return OrchestratorResult(
+                response=contact_clarification(language),
+                intent="clarification",
+                intent_confidence=0.0,
+                intent_action="continue",
+                dialogue_state=memory.dialogue_state,
+                should_end_call=False,
+                notify_slack=False,
+            )
 
         slot_event = cls._process_loan_and_callback_slots(memory, user_text)
         objection = detect_objection(user_text, language)
@@ -139,6 +210,8 @@ class ConversationOrchestrator:
             language=language,
         )
 
+        if interrupted:
+            augmented_system += "\nThe caller interrupted the previous turn."
         # 2. Inference (single combined call or two-call mode)
         if settings.LOW_LATENCY_MODE:
             llm_result = await LLMService.generate_turn_combined(
@@ -173,10 +246,11 @@ class ConversationOrchestrator:
             response_text = str(llm_result["response"])
             intent_action = INTENT_ACTIONS.get(intent, "continue")
 
-        if dnc_requested:
-            intent = "not_interested"
-            confidence = max(confidence, 0.95)
-            intent_action = "thank_and_end"
+        # Generative replies can't attest registry writes. The only affirmative
+        # registry receipt is the explicit, committed branch above.
+        if promises_contact_change(response_text):
+            response_text = contact_clarification(language)
+            intent, confidence, intent_action = "clarification", 0.0, "continue"
 
         # 3. Update counters & enforce transition table (never bypass can_transition!)
         angry_turns = int(memory.facts.get("angry_turns", 0))
@@ -218,24 +292,10 @@ class ConversationOrchestrator:
                     else f"Did you say {amt}? Please confirm yes or no."
                 )
 
-        if (
-            dnc_requested
-            and "do-not-call" not in response_text.lower()
-            and "डू-नॉट-कॉल" not in response_text
-        ):
-            response_text = (
-                "क्षमा करें, मैंने आपका नंबर डू-नॉट-कॉल सूची में जोड़ दिया है। धन्यवाद।"
-                if language == "hi"
-                else "Understood, I have added your number to our do-not-call list. Goodbye."
-            )
-
         lead_score = cls._compute_lead_score(intent, confidence, memory)
         await MemoryStore.save(memory)
 
         # 4. Execute CRM / Compliance / Callback tool side effects
-        if dnc_requested and phone_number:
-            await register_dnc_opt_out(phone_number, reason="caller_opt_out", source="opt_out_call")
-
         # CRM writes are best-effort inside a live turn: a database outage must not stop the
         # caller from hearing the reply. Failures are already logged and counted in tools.py.
         if (intent == "callback" or slot_event == "callback_extracted") and memory.callback_time:
@@ -345,8 +405,7 @@ class ConversationOrchestrator:
 
     @classmethod
     def _detect_dnc_opt_out(cls, text: str) -> bool:
-        lower = text.lower()
-        return any(p in lower for p in _DNC_EN_PHRASES) or any(p in text for p in _DNC_HI_PHRASES)
+        return explicit_call_opt_out(text)
 
     @classmethod
     def extract_loan_amount(cls, text: str) -> str | None:

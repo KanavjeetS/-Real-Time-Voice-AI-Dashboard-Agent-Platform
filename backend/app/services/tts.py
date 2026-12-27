@@ -45,7 +45,7 @@ _phrase_cache: dict[str, bytes] = {}
 _KOKORO_RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 _KOKORO_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
 _EDGE_GREETING = (
-    "Hi, this is Priya. This call may be recorded for quality purposes. How may I help you today?"
+    "Hi, this is Priya, an AI assistant. I use a transcript to handle your request. How may I help?"
 )
 
 

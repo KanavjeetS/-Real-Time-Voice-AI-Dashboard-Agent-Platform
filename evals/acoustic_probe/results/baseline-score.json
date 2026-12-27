@@ -1,0 +1,72 @@
+{
+  "observations_sha256": "15a3873feaf5fffa14167e24fb208bb6a27bb5d108d76cddd748a9fa5d3d4793",
+  "labels_sha256": "90343273c46392d1aede9219ab3d0f882b662d93c8dd79cb9ddc84dce5b5ae7c",
+  "metrics": {
+    "all": {
+      "clips": 24,
+      "exact": 0,
+      "words": 176,
+      "edits": 402,
+      "empty": 2,
+      "wer": 2.284091
+    },
+    "en": {
+      "clips": 18,
+      "exact": 0,
+      "words": 132,
+      "edits": 142,
+      "empty": 1,
+      "wer": 1.075758
+    },
+    "voice:en-us": {
+      "clips": 6,
+      "exact": 0,
+      "words": 44,
+      "edits": 49,
+      "empty": 0,
+      "wer": 1.113636
+    },
+    "voice:en-gb": {
+      "clips": 6,
+      "exact": 0,
+      "words": 44,
+      "edits": 47,
+      "empty": 1,
+      "wer": 1.068182
+    },
+    "voice:en-gb-scotland": {
+      "clips": 6,
+      "exact": 0,
+      "words": 44,
+      "edits": 46,
+      "empty": 0,
+      "wer": 1.045455
+    },
+    "hi": {
+      "clips": 6,
+      "exact": 0,
+      "words": 44,
+      "edits": 260,
+      "empty": 1,
+      "wer": 5.909091
+    },
+    "voice:hi": {
+      "clips": 6,
+      "exact": 0,
+      "words": 44,
+      "edits": 260,
+      "empty": 1,
+      "wer": 5.909091
+    }
+  },
+  "controls": {
+    "c01": {
+      "transcript": "",
+      "pass": true
+    },
+    "c02": {
+      "transcript": "",
+      "pass": true
+    }
+  }
+}

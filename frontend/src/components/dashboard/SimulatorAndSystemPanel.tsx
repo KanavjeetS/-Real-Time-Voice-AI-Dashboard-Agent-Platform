@@ -98,8 +98,8 @@ export function SimulatorAndSystemPanel({
     { name: "TTS Engine", label: healthInfo?.tts_provider || "edge", ok: Boolean(healthInfo) },
     {
       name: "Twilio Telephony",
-      label: healthInfo?.twilio_configured ? "live" : "offline simulator",
-      ok: Boolean(healthInfo?.twilio_configured),
+      label: "carrier disabled · simulator only",
+      ok: false,
     },
     {
       name: "Database & CRM",
@@ -275,7 +275,7 @@ export function SimulatorAndSystemPanel({
                 <p className="text-sm font-bold text-white">Groq LLM &amp; STT</p>
                 <p className="text-xs text-zinc-200">
                   {healthInfo?.groq_configured
-                    ? "API key configured. Live Groq inference ready."
+                    ? "Groq API key configured. Configuration alone does not prove live inference readiness."
                     : "Offline Simulator mode active (no GROQ_API_KEY configured)."}
                 </p>
               </div>
@@ -285,7 +285,7 @@ export function SimulatorAndSystemPanel({
                   healthInfo?.groq_configured ? "text-emerald-300" : "text-amber-300"
                 )}
               >
-                {healthInfo?.groq_configured ? "Live" : "Offline Sim"}
+                {healthInfo?.groq_configured ? "Configured" : "Offline Sim"}
               </span>
             </div>
 

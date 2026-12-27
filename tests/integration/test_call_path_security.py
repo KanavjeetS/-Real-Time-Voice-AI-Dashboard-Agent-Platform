@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
+from tests.consent_fixture import approve
 from twilio.request_validator import RequestValidator
 
 from app.api.routes import recordings
@@ -296,15 +297,20 @@ async def test_calling_hours_guard_blocks_dial(monkeypatch: pytest.MonkeyPatch) 
     assert "calling hours" in resp.json()["detail"]
 
 
-async def test_global_call_rate_limit_returns_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_global_call_rate_limit_returns_retry_after(
+    monkeypatch: pytest.MonkeyPatch, verifier_key: str
+) -> None:
     from app.core.security import global_call_rate_limiter
 
     monkeypatch.setattr(global_call_rate_limiter, "_capacity", 1.0)
     global_call_rate_limiter.reset()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        permission_id = await approve(client, verifier_key, SAFE_NUMBER)
         first = await client.post(
-            "/api/v1/calls/initiate", headers=ADMIN, json={"phone_number": SAFE_NUMBER}
+            "/api/v1/calls/initiate",
+            headers=ADMIN,
+            json={"phone_number": SAFE_NUMBER, "permission_id": permission_id},
         )
         assert first.status_code == 200
         second = await client.post(
@@ -334,70 +340,37 @@ async def test_live_mode_without_credentials_refuses_to_dial(
             "/api/v1/calls/initiate", headers=ADMIN, json={"phone_number": SAFE_NUMBER}
         )
     assert resp.status_code == 503
-    assert "credentials" in resp.json()["detail"]
+    assert "disabled" in resp.json()["detail"]
 
 
-async def test_live_dial_runs_twilio_sdk_off_the_event_loop(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import threading
-
-    import twilio.rest
-
-    main_thread = threading.get_ident()
-    calls: list[int] = []
-
-    class _FakeCall:
-        sid = "CA_LIVE_FAKE"
-        status = "queued"
-
-    class _FakeCalls:
-        def create(self, **_kwargs: Any) -> _FakeCall:
-            calls.append(threading.get_ident())
-            return _FakeCall()
-
-    class _FakeClient:
-        def __init__(self, *_args: Any) -> None:
-            self.calls = _FakeCalls()
-
-    monkeypatch.setattr(twilio.rest, "Client", _FakeClient)
-    monkeypatch.setattr(settings, "TWILIO_MODE", "live")
-    monkeypatch.setattr(settings, "TWILIO_ACCOUNT_SID", "AC" + "0" * 32)
-    monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", "-".join(["fake", "token"]))
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
-        resp = await client.post(
-            "/api/v1/calls/initiate", headers=ADMIN, json={"phone_number": SAFE_NUMBER}
-        )
-    assert resp.status_code == 200
-    assert resp.json()["mode"] == "live"
-    assert calls and calls[0] != main_thread
-
-
-async def test_live_dial_transport_error_is_502_without_internal_details(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_live_dial_with_credentials_and_approval_never_constructs_sdk(
+    monkeypatch: pytest.MonkeyPatch, verifier_key: str
 ) -> None:
     import twilio.rest
 
-    class _BrokenCalls:
-        def create(self, **_kwargs: Any) -> None:
-            raise ConnectionRefusedError("10.0.0.5:443 refused")
+    def forbidden(*_args: Any) -> None:
+        raise AssertionError("Live provider must remain disabled")
 
-    class _FakeClient:
-        def __init__(self, *_args: Any) -> None:
-            self.calls = _BrokenCalls()
-
-    monkeypatch.setattr(twilio.rest, "Client", _FakeClient)
-    monkeypatch.setattr(settings, "TWILIO_MODE", "live")
-    monkeypatch.setattr(settings, "TWILIO_ACCOUNT_SID", "AC" + "0" * 32)
-    monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", "-".join(["fake", "token"]))
+    monkeypatch.setattr(twilio.rest, "Client", forbidden)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        permit = await approve(client, verifier_key, SAFE_NUMBER)
+        monkeypatch.setattr(settings, "TWILIO_MODE", "live")
+        monkeypatch.setattr(settings, "TWILIO_ACCOUNT_SID", "AC" + "0" * 32)
+        monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", "test-only-token")
         resp = await client.post(
-            "/api/v1/calls/initiate", headers=ADMIN, json={"phone_number": SAFE_NUMBER}
+            "/api/v1/calls/initiate",
+            headers=ADMIN,
+            json={"phone_number": SAFE_NUMBER, "permission_id": permit},
         )
-    assert resp.status_code == 502
-    assert "10.0.0.5" not in resp.text
+        assert resp.status_code == 503 and "disabled" in resp.json()["detail"]
+        monkeypatch.setattr(settings, "TWILIO_MODE", "offline")
+        retry = await client.post(
+            "/api/v1/calls/initiate",
+            headers=ADMIN,
+            json={"phone_number": SAFE_NUMBER, "permission_id": permit},
+        )
+        assert retry.status_code == 200  # disabled live attempt never spent the grant
 
 
 # ── Warm transfer & callback validation ───────────────────────────────────
@@ -473,22 +446,13 @@ async def test_warm_transfer_uses_configured_and_agent_numbers(
         assert by_agent.json()["call_sid"] == "CA_AGENT_XFER"
 
 
-async def test_live_warm_transfer_failure_returns_502(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_live_warm_transfer_never_constructs_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
     import twilio.rest
-    from twilio.base.exceptions import TwilioRestException
 
-    class _Call:
-        def update(self, **_kwargs: Any) -> None:
-            raise TwilioRestException(404, "https://api.twilio.com/x", "Call not found")
+    def forbidden(*_args: Any) -> None:
+        raise AssertionError("Live transfer must remain disabled")
 
-    class _FakeClient:
-        def __init__(self, *_args: Any) -> None:
-            pass
-
-        def calls(self, _sid: str) -> _Call:
-            return _Call()
-
-    monkeypatch.setattr(twilio.rest, "Client", _FakeClient)
+    monkeypatch.setattr(twilio.rest, "Client", forbidden)
     monkeypatch.setattr(settings, "TWILIO_MODE", "live")
     monkeypatch.setattr(settings, "TWILIO_ACCOUNT_SID", "AC" + "0" * 32)
     monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", "-".join(["fake", "token"]))
@@ -497,7 +461,7 @@ async def test_live_warm_transfer_failure_returns_502(monkeypatch: pytest.Monkey
         resp = await client.post(
             "/api/v1/calls/CA_GONE/transfer", headers=ADMIN, json={"target_number": SAFE_NUMBER}
         )
-    assert resp.status_code == 502
+    assert resp.status_code == 503 and "disabled" in resp.json()["detail"]
 
 
 async def test_agent_numbers_validated_on_create_and_update() -> None:
@@ -596,3 +560,14 @@ async def test_recording_proxy_refuses_untrusted_stored_url() -> None:
         assert unknown.status_code == 404
         bad_id = await client.get(build_signed_recording_url("not-a-uuid"))
         assert bad_id.status_code == 422
+
+
+async def test_unverified_recording_request_never_reaches_provider() -> None:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        reply = await client.post(
+            "/api/v1/calls/initiate",
+            headers=ADMIN,
+            json={"phone_number": SAFE_NUMBER, "record": True},
+        )
+    assert reply.status_code == 422

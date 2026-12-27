@@ -36,6 +36,7 @@ import type {
   DashboardStats,
   DncEntry,
   HealthInfo,
+  InitiateCallRequest,
   LoginRequest,
   ReadyzInfo,
   TabId,
@@ -189,11 +190,7 @@ export default function Dashboard() {
     await fetchProtectedData();
   };
 
-  const handleInitiateCall = async (payload: {
-    phone_number: string;
-    agent_id?: string;
-    lead_name?: string;
-  }) => {
+  const handleInitiateCall = async (payload: InitiateCallRequest) => {
     const res = await apiClient.initiateCall(payload);
     setTimeout(() => void fetchProtectedData(), 1_500);
     return res;
@@ -201,11 +198,6 @@ export default function Dashboard() {
 
   const handleAddDnc = async (payload: { phone_number: string; reason: string }) => {
     await apiClient.addDnc(payload);
-    await fetchDncOnly();
-  };
-
-  const handleRemoveDnc = async (phoneNumber: string) => {
-    await apiClient.removeDnc(phoneNumber);
     await fetchDncOnly();
   };
 
@@ -290,7 +282,7 @@ export default function Dashboard() {
                   healthStatus === "ok" ? "text-emerald-300" : "text-rose-300"
                 )}
               >
-                {healthStatus === "checking" ? "Syncing" : healthStatus === "ok" ? "Live" : "Offline"}
+                {healthStatus === "checking" ? "Syncing" : healthStatus === "ok" ? "API Ready" : "API Offline"}
               </span>
             </div>
             <span className="flex items-center gap-1 text-xs font-semibold uppercase text-zinc-300">
@@ -367,7 +359,7 @@ export default function Dashboard() {
             icon={Activity}
             label="Active Now"
             value={stats?.active_calls ?? 0}
-            sublabel="Live interactions"
+            sublabel="Active sessions"
             active={(stats?.active_calls ?? 0) > 0}
           />
           <StatCard
@@ -403,6 +395,7 @@ export default function Dashboard() {
         >
           {activeTab === "dial" && (
             <DialAndDncPanel
+              key={user ? `${user.tenant_id}:${user.user_id}:${user.auth_method}` : "signed-out"}
               agents={agents}
               selectedAgent={selectedAgent}
               onSelectAgent={setSelectedAgent}
@@ -412,7 +405,10 @@ export default function Dashboard() {
               dncLoading={dncLoading}
               onInitiateCall={handleInitiateCall}
               onAddDnc={handleAddDnc}
-              onRemoveDnc={handleRemoveDnc}
+              onApproveContactPermission={(receipt) => apiClient.approveContactPermission(receipt)}
+              onGetContactPermissionStatus={(phone) => apiClient.getContactPermissionStatus(phone)}
+              onGetContactPermissionAudit={(id) => apiClient.getContactPermissionAudit(id)}
+              onRevokeContactPermission={(id, ref) => apiClient.revokeContactPermission(id, ref)}
               onRefreshDnc={() => void fetchDncOnly()}
             />
           )}

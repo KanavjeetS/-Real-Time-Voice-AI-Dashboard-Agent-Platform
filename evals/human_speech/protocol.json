@@ -1,0 +1,17 @@
+{
+  "protocol": "fleurs-phone-v1",
+  "source": "google/fleurs",
+  "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "split": "test",
+  "languages": {"en_us": "en", "hi_in": "hi"},
+  "n_per_language": 16,
+  "selection": "Sort by SHA256 of UTF-8 fleurs-phone-v1:<config>:<wav filename>, then take the first 16 distinct sentence IDs per language. No duration, word, gender, or audio/content filters. Failed decodes are retained as empty predictions. No output-based substitutions or reruns.",
+  "input": "One full read utterance per trial, bandlimited 8 kHz then G.711 mu-law encode/decode and exact production STTService local CPU path. This bypasses streaming VAD input segmentation, carrier network and end-user microphone. No voice identification or accent inference.",
+  "arms": [
+    {"name":"tiny","revision":"d90ca5fe260221311c53c58e660288d3deb8d356","model_sha256":"dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1"},
+    {"name":"base","revision":"ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66","model_sha256":"d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9"}
+  ],
+  "hints": ["none","corpus-locale"],
+  "inference": "No gold in inference input. No tuning on these cases. CPU int8, 2 threads, 1 worker, beam 5 and repository local VAD. All network interfaces except loopback absent, all weights local, no service calls.",
+  "outcomes": "Micro WER and CER (Unicode NFC/casefold; punctuation to spaces; whitespace removed for CER; no transliteration or semantic scoring), S/D/I, nonempty coverage, exact, aggregate real-time factor by language and corpus-reported gender where available. No independent speaker count absent IDs. Pretrained model leakage unknown. Descriptive finite-sample results only, not production gates."
+}

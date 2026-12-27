@@ -9,8 +9,16 @@ services:
       - key: APP_ENV
         value: production
       - key: STARTUP_WARM_MODELS
-        value: "true"
+        value: "false"
+      - key: TWILIO_MODE
+        value: offline
+      - key: STT_PROVIDER
+        value: offline
+      - key: LLM_PROVIDER
+        value: offline
+      - key: TTS_PROVIDER
+        value: offline
       - key: PORT
         value: "8000"
-    # Set in Render dashboard: GROQ_API_KEY, TWILIO_*, DATABASE_URL, REDIS_URL,
-    # TWILIO_WEBHOOK_BASE_URL=https://<this-service-host>
+    # Architecture only: no live rollout. Use an isolated synthetic database/Redis
+    # and distinct organization/signing configuration. Never add carrier credentials.

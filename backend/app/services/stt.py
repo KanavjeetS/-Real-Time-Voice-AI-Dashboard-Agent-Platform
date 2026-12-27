@@ -6,6 +6,7 @@ import asyncio
 import io
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, Protocol, cast
 
 import structlog
@@ -15,6 +16,7 @@ from app.core.errors import LLM_PROVIDER_ERRORS, record_dependency_failure
 from app.core.reliability import RetryPolicy, execute_with_reliability, stt_circuit_breaker
 from app.services.providers_offline import OfflineSTT
 from app.utils.audio import pcm16_to_wav
+from app.utils.recognizer_audio import pcm_for_recognizer
 
 log = structlog.get_logger()
 
@@ -65,10 +67,14 @@ class STTService:
         if _faster_whisper_model is None:
             from faster_whisper import WhisperModel
 
+            local_dir = settings.LOCAL_WHISPER_MODEL_DIR.strip()
+            if local_dir and not Path(local_dir).is_dir():
+                raise ValueError("LOCAL_WHISPER_MODEL_DIR must be an existing model directory")
             _faster_whisper_model = cast(
                 _WhisperLike,
                 WhisperModel(
-                    "large-v3",
+                    local_dir or "large-v3",
+                    local_files_only=bool(local_dir),
                     device="cpu",
                     compute_type="int8",
                     num_workers=2,
@@ -179,16 +185,17 @@ class STTService:
         hint_language: str | None,
         sample_rate: int,
     ) -> dict[str, Any]:
-        _ = sample_rate
+        # A naked ndarray is interpreted at the recognizer's native sample rate.
+        # Convert raw PCM to 16 kHz float with its actual clock, before decoding.
+        # Invalid audio must not trigger model loading, network access or inference.
+        if not audio_bytes or len(audio_bytes) % 2 or not 8_000 <= sample_rate <= 48_000:
+            return {"transcript": "", "language": hint_language or "en", "confidence": 0.0}
         loop = asyncio.get_running_loop()
 
         def _run() -> dict[str, Any]:
-            import numpy as np
-
             model = cls._load_local_model()
-            audio_array = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
             segments, info = model.transcribe(
-                audio_array,
+                pcm_for_recognizer(audio_bytes, sample_rate),
                 beam_size=5,
                 language=hint_language or (settings.GROQ_STT_LANGUAGE or None),
                 vad_filter=True,
@@ -198,7 +205,7 @@ class STTService:
             return {
                 "transcript": text,
                 "language": str(info.language),
-                "confidence": float(info.language_probability),
+                "confidence": float(info.language_probability) if text else 0.0,
             }
 
         try:

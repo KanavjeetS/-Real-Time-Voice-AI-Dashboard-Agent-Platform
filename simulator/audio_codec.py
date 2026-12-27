@@ -1,6 +1,6 @@
 """Acoustic 8 kHz G.711 mu-law speech waveform codec for offline simulation and tests.
 
-Encodes real multi-harmonic 8 kHz PCM16 speech-energy waveforms with a 1000 Hz / 2000 Hz
+Encodes synthetic multi-harmonic 8 kHz PCM16 test waveforms with a 1000 Hz / 2000 Hz
 binary FSK payload frame so that VAD, energy thresholds, barge-in debounce, mu-law
 roundtrip, and offline STT operate genuinely on raw telephony audio bytes with zero
 out-of-band state sharing.
@@ -30,20 +30,17 @@ _TONE_1 = np.array(
 
 _ULAW_BIAS = 0x84
 _ULAW_CLIP = 32635
-_EXP_LUT = (
-    [0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3] + [4] * 16 + [5] * 16 + [6] * 64 + [7] * 128
-)
 
 
 def pcm16_to_mulaw(pcm_bytes: bytes) -> bytes:
     """Encode 16-bit signed little-endian PCM mono to G.711 mu-law."""
-    samples = np.frombuffer(pcm_bytes, dtype=np.int16)
+    samples = np.frombuffer(pcm_bytes, dtype="<i2")
     out = bytearray(len(samples))
     for i, raw in enumerate(samples):
         s = int(raw)
         sign = 0 if s >= 0 else 0x80
         s = min(abs(s), _ULAW_CLIP) + _ULAW_BIAS
-        exp = _EXP_LUT[(s >> 7) & 0xFF]
+        exp = max(0, s.bit_length() - 8)
         mant = (s >> (exp + 3)) & 0x0F
         out[i] = (~(sign | (exp << 4) | mant)) & 0xFF
     return bytes(out)
@@ -57,7 +54,7 @@ def mulaw_to_pcm16(mulaw_bytes: bytes) -> bytes:
         sign = byte & 0x80
         exponent = (byte >> 4) & 0x07
         mantissa = byte & 0x0F
-        sample = ((mantissa << 1) + 33) << (exponent + 2)
+        sample = (((mantissa << 1) + 33) << (exponent + 2)) - _ULAW_BIAS
         if sign:
             sample = -sample
         out.append(max(-32768, min(32767, sample)))

@@ -1,0 +1,184 @@
+[
+  {
+    "id": "e01-en-us",
+    "voice": "en-us",
+    "lang": "en",
+    "text": "Please take this number off your calling list.",
+    "control": false
+  },
+  {
+    "id": "e01-en-gb",
+    "voice": "en-gb",
+    "lang": "en",
+    "text": "Please take this number off your calling list.",
+    "control": false
+  },
+  {
+    "id": "e01-en-gb-scotland",
+    "voice": "en-gb-scotland",
+    "lang": "en",
+    "text": "Please take this number off your calling list.",
+    "control": false
+  },
+  {
+    "id": "e02-en-us",
+    "voice": "en-us",
+    "lang": "en",
+    "text": "I can speak again after lunch tomorrow.",
+    "control": false
+  },
+  {
+    "id": "e02-en-gb",
+    "voice": "en-gb",
+    "lang": "en",
+    "text": "I can speak again after lunch tomorrow.",
+    "control": false
+  },
+  {
+    "id": "e02-en-gb-scotland",
+    "voice": "en-gb-scotland",
+    "lang": "en",
+    "text": "I can speak again after lunch tomorrow.",
+    "control": false
+  },
+  {
+    "id": "e03-en-us",
+    "voice": "en-us",
+    "lang": "en",
+    "text": "Was that fifteen thousand or fifty thousand?",
+    "control": false
+  },
+  {
+    "id": "e03-en-gb",
+    "voice": "en-gb",
+    "lang": "en",
+    "text": "Was that fifteen thousand or fifty thousand?",
+    "control": false
+  },
+  {
+    "id": "e03-en-gb-scotland",
+    "voice": "en-gb-scotland",
+    "lang": "en",
+    "text": "Was that fifteen thousand or fifty thousand?",
+    "control": false
+  },
+  {
+    "id": "e04-en-us",
+    "voice": "en-us",
+    "lang": "en",
+    "text": "Let me finish before you ask another question.",
+    "control": false
+  },
+  {
+    "id": "e04-en-gb",
+    "voice": "en-gb",
+    "lang": "en",
+    "text": "Let me finish before you ask another question.",
+    "control": false
+  },
+  {
+    "id": "e04-en-gb-scotland",
+    "voice": "en-gb-scotland",
+    "lang": "en",
+    "text": "Let me finish before you ask another question.",
+    "control": false
+  },
+  {
+    "id": "e05-en-us",
+    "voice": "en-us",
+    "lang": "en",
+    "text": "I would rather talk with a person.",
+    "control": false
+  },
+  {
+    "id": "e05-en-gb",
+    "voice": "en-gb",
+    "lang": "en",
+    "text": "I would rather talk with a person.",
+    "control": false
+  },
+  {
+    "id": "e05-en-gb-scotland",
+    "voice": "en-gb-scotland",
+    "lang": "en",
+    "text": "I would rather talk with a person.",
+    "control": false
+  },
+  {
+    "id": "e06-en-us",
+    "voice": "en-us",
+    "lang": "en",
+    "text": "Do not schedule a payment for Friday.",
+    "control": false
+  },
+  {
+    "id": "e06-en-gb",
+    "voice": "en-gb",
+    "lang": "en",
+    "text": "Do not schedule a payment for Friday.",
+    "control": false
+  },
+  {
+    "id": "e06-en-gb-scotland",
+    "voice": "en-gb-scotland",
+    "lang": "en",
+    "text": "Do not schedule a payment for Friday.",
+    "control": false
+  },
+  {
+    "id": "h01-hi",
+    "voice": "hi",
+    "lang": "hi",
+    "text": "मेरा नंबर अपनी सूची से हटा दीजिए।",
+    "control": false
+  },
+  {
+    "id": "h02-hi",
+    "voice": "hi",
+    "lang": "hi",
+    "text": "कल दोपहर के बाद बात कर सकते हैं।",
+    "control": false
+  },
+  {
+    "id": "h03-hi",
+    "voice": "hi",
+    "lang": "hi",
+    "text": "आपने पंद्रह हजार कहा या पचास हजार?",
+    "control": false
+  },
+  {
+    "id": "h04-hi",
+    "voice": "hi",
+    "lang": "hi",
+    "text": "अगला सवाल पूछने से पहले मेरी बात सुनिए।",
+    "control": false
+  },
+  {
+    "id": "h05-hi",
+    "voice": "hi",
+    "lang": "hi",
+    "text": "मुझे किसी इंसान से बात करनी है।",
+    "control": false
+  },
+  {
+    "id": "h06-hi",
+    "voice": "hi",
+    "lang": "hi",
+    "text": "शुक्रवार के लिए भुगतान तय मत कीजिए।",
+    "control": false
+  },
+  {
+    "id": "c01",
+    "voice": "silence",
+    "lang": "en",
+    "text": "",
+    "control": true
+  },
+  {
+    "id": "c02",
+    "voice": "steady-test-tone",
+    "lang": "en",
+    "text": "",
+    "control": true
+  }
+]
