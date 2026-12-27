@@ -1065,6 +1065,191 @@
         }
       }
     },
+    "/api/v1/contact-reviews": {
+      "get": {
+        "tags": [
+          "DNC"
+        ],
+        "summary": "List Contact Reviews",
+        "description": "Open review IDs and masked destinations; only within this deployment database.",
+        "operationId": "list_contact_reviews_api_v1_contact_reviews_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "title": "Response List Contact Reviews Api V1 Contact Reviews Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contact-reviews/{review_id}/release": {
+      "post": {
+        "tags": [
+          "DNC"
+        ],
+        "summary": "Release Contact Review",
+        "description": "Admin only. This does not remove permanent DNC or release any other review.",
+        "operationId": "release_contact_review_api_v1_contact_reviews__review_id__release_post",
+        "parameters": [
+          {
+            "name": "review_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Review Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRelease"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Release Contact Review Api V1 Contact Reviews  Review Id  Release Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/recordings/{call_id}": {
       "get": {
         "tags": [
@@ -2678,6 +2863,7 @@
             "title": "Lead Name"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "phone_number"
@@ -2785,6 +2971,23 @@
         ],
         "title": "MeResponse",
         "description": "Current authenticated principal profile."
+      },
+      "ReviewRelease": {
+        "properties": {
+          "evidence_ref": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_./:-]+$",
+            "title": "Evidence Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence_ref"
+        ],
+        "title": "ReviewRelease",
+        "description": "Reference to a separately adjudicated case; never paste caller conversations here."
       },
       "SimulatorRunRequest": {
         "properties": {

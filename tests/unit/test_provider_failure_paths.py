@@ -311,6 +311,7 @@ async def test_deepgram_stream_collects_final_transcripts(
     )
 
     async def _connect(*_args: Any, **_kwargs: Any) -> _FakeDeepgramSocket:
+        assert "language=hi" in _args[0]
         return socket
 
     monkeypatch.setattr(websockets, "connect", _connect)

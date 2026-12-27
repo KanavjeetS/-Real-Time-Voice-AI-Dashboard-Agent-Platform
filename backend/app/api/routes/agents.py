@@ -81,6 +81,10 @@ async def list_agents(
     _principal: AuthPrincipal = Depends(require_viewer),
 ) -> dict[str, Any]:
     """List all active agents (optionally scoped by tenant_id)."""
+    if settings.is_production:
+        if tenant_id is not None and tenant_id != settings.DEPLOYMENT_TENANT_ID:
+            raise HTTPException(status_code=403, detail="Outside deployment scope")
+        tenant_id = settings.DEPLOYMENT_TENANT_ID
     agents = await CRMService.get_all_agents(tenant_id=tenant_id)
     return {"agents": agents}
 
@@ -92,7 +96,9 @@ async def get_agent(
 ) -> dict[str, Any]:
     """Get a specific agent by ID."""
     agent = await CRMService.get_agent(agent_id)
-    if not agent:
+    if not agent or (
+        settings.is_production and agent.get("tenant_id") != settings.DEPLOYMENT_TENANT_ID
+    ):
         raise HTTPException(status_code=404, detail="Agent not found")
     return agent
 
@@ -113,6 +119,8 @@ async def create_agent(
             max_length=settings.MAX_SYSTEM_PROMPT_LENGTH,
         )
         clean_tenant = sanitize_input_text(req.tenant_id, max_length=64)
+        if settings.is_production and clean_tenant != settings.DEPLOYMENT_TENANT_ID:
+            raise HTTPException(status_code=403, detail="Outside deployment scope")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -167,7 +175,16 @@ async def update_agent(
         raise HTTPException(status_code=503, detail="Database session not initialized")
 
     async with AsyncSessionLocal() as db:
-        agent = await db.scalar(select(Agent).where(Agent.id == agent_uuid))
+        agent = await db.scalar(
+            select(Agent).where(
+                Agent.id == agent_uuid,
+                *(
+                    (Agent.tenant_id == settings.DEPLOYMENT_TENANT_ID,)
+                    if settings.is_production
+                    else ()
+                ),
+            )
+        )
         if agent is None:
             raise HTTPException(status_code=404, detail="Agent not found")
 
@@ -233,7 +250,16 @@ async def deactivate_agent(
         raise HTTPException(status_code=503, detail="Database session not initialized")
 
     async with AsyncSessionLocal() as db:
-        agent = await db.scalar(select(Agent).where(Agent.id == agent_uuid))
+        agent = await db.scalar(
+            select(Agent).where(
+                Agent.id == agent_uuid,
+                *(
+                    (Agent.tenant_id == settings.DEPLOYMENT_TENANT_ID,)
+                    if settings.is_production
+                    else ()
+                ),
+            )
+        )
         if agent is None:
             raise HTTPException(status_code=404, detail="Agent not found")
         agent.is_active = False

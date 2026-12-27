@@ -1,5 +1,7 @@
 <div align="center">
 
+[What has actually been verified: signed live-protocol sessions, native quotas and speech evidence](docs/voice-verification.md). This is not a validation of production carrier traffic. The Nov 30 simulator tables below are historical development data, not a multilingual consent benchmark.
+
 # AI Calling Agent
 
 ### Real-time voice AI for outbound calls, CRM, and live analytics

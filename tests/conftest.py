@@ -60,6 +60,8 @@ async def _isolated_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     webhook_rate_limiter.reset()
     llm_circuit_breaker.reset()
     stt_circuit_breaker.reset()
+    # Tests assert emitted spans; a developer's sampled production policy must not leak in.
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", "always_on")
     configure_tracing(settings)
 
     await init_db(f"sqlite+aiosqlite:///{db_file.as_posix()}")

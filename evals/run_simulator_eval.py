@@ -440,6 +440,7 @@ def _configure_system_under_test(
         *,
         phone_number: str = "",
         lead_id: str | None = None,
+        interrupted: bool = False,
     ) -> OrchestratorResult:
         prev_mem = await MemoryStore.load(call_sid)
         prev_state = prev_mem.dialogue_state
@@ -453,6 +454,7 @@ def _configure_system_under_test(
             latency,
             phone_number=phone_number,
             lead_id=lead_id,
+            interrupted=interrupted,
         )
         cur_mem = await MemoryStore.load(call_sid)
         valid = can_transition(DialogueState(prev_state), DialogueState(res.dialogue_state))
@@ -639,8 +641,11 @@ async def _run_one_ws_scenario(
 
     call_sid = f"EVAL-{system_id[:4]}-S{seed}-{scenario['id']}-{uuid.uuid4().hex[:8]}"
     stream_sid = f"MZ-{uuid.uuid4().hex[:16]}"
-    token = create_stream_token(call_sid=call_sid)
-    full_url = f"{ws_url}?token={token}"
+    token = create_stream_token(
+        call_sid=call_sid,
+        agent_id="00000000-0000-0000-0000-000000000001",
+        phone_number=scenario["phone"],
+    )
 
     started = time.monotonic()
     outbound_media_chunks = 0
@@ -679,7 +684,7 @@ async def _run_one_ws_scenario(
             server_closed = True
 
     try:
-        async with websockets.connect(full_url) as ws:
+        async with websockets.connect(ws_url) as ws:
             recv_task = asyncio.create_task(_receiver(ws))
             try:
                 await ws.send(json.dumps({"event": "connected"}))
@@ -693,7 +698,7 @@ async def _run_one_ws_scenario(
                                 "streamSid": stream_sid,
                                 "customParameters": {
                                     "agentId": "00000000-0000-0000-0000-000000000001",
-                                    "to": scenario["phone"],
+                                    "streamToken": token,
                                     "fastPace": "1",
                                 },
                             },

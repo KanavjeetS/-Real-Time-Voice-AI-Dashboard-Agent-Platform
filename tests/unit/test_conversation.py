@@ -177,3 +177,72 @@ def test_verify_summary_against_transcript_catches_hallucinations() -> None:
     )
     assert hallucinated["verified"] is False
     assert "25 lakh" in hallucinated["ungrounded_claims"]
+
+
+@pytest.mark.parametrize(
+    "phone,durable", [("", False), ("+12025550100", False), ("+12025550100", True)]
+)
+async def test_opt_out_reports_only_verified_storage(
+    monkeypatch: pytest.MonkeyPatch, phone: str, durable: bool
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from app.conversation import orchestrator
+
+    save = AsyncMock(return_value={"registered": True, "persisted": durable})
+    model = AsyncMock(side_effect=AssertionError("explicit opt-out should never reach a model"))
+    monkeypatch.setattr(orchestrator, "register_dnc_opt_out", save)
+    monkeypatch.setattr(LLMService, "generate_turn_combined", model)
+    result = await ConversationOrchestrator.process_turn(
+        "CA-test-opt-out",
+        0,
+        "Please stop calling me",
+        "en",
+        [],
+        "hello",
+        TurnLatency(call_sid="CA-test-opt-out", turn_index=0),
+        phone_number=phone,
+    )
+    assert result.dnc_opt_out and result.should_end_call and not result.trigger_warm_transfer
+    assert ("added" in result.response) == durable
+    assert ("can't confirm" in result.response) != durable
+    assert save.await_count == int(bool(phone))
+    model.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "request_text", ["Don't stop calling me", "Don't call me before 3 pm", "Call me tomorrow"]
+)
+def test_temporarily_restricting_calls_is_not_a_permanent_optout(request_text: str) -> None:
+    assert not ConversationOrchestrator._detect_dnc_opt_out(request_text)
+
+
+async def test_model_without_receipt_cannot_announce_saved_suppression(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(settings, "LOW_LATENCY_MODE", True)
+    monkeypatch.setattr(
+        LLMService,
+        "generate_turn_combined",
+        AsyncMock(
+            return_value={
+                "response": "I have removed your number from our calling list.",
+                "latency_ms": 2,
+                "intent": "angry",
+                "intent_confidence": 0.97,
+            }
+        ),
+    )
+    result = await ConversationOrchestrator.process_turn(
+        "CA-no-receipt",
+        0,
+        "What are your opening hours?",
+        "en",
+        [],
+        "hello",
+        TurnLatency(call_sid="CA-no-receipt", turn_index=0),
+    )
+    assert not result.dnc_opt_out and not result.should_end_call
+    assert "haven't changed" in result.response

@@ -1,8 +1,8 @@
 """AI Calling Agent — Twilio Media Stream WebSocket Handler.
 
 Hardened real-time audio pipeline:
-- HMAC stream token verification (?token=...)
-- Bilingual recording consent greeting
+- Signed Twilio start custom parameter; identities validated before external work
+- Bilingual AI/transcript disclosure greeting
 - Sustained-speech barge-in debounce (>=150ms) cancelling active_turn_task & TTS chunk loop
 - Sentence-level streaming TTS (Edge / Kokoro / Offline)
 - Deepgram 8s stall watchdog falling back cleanly to batch STT without double-triggering VAD
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import binascii
 import contextlib
 import json
 import struct
@@ -21,7 +22,8 @@ import uuid
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from simulator.audio_codec import mulaw_to_pcm16
 
 from app.conversation.memory import MemoryStore
 from app.conversation.orchestrator import ConversationOrchestrator
@@ -49,6 +51,20 @@ router = APIRouter()
 
 _inference_semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_CALLS)
 MULAW_CHUNK_BYTES = 160  # 20 ms @ 8 kHz G.711
+
+
+# Admission below is per event-loop worker. The configured call-row unique key is
+# the cross-worker session claim; use a shared transactional DB for multiple workers.
+_HANDSHAKE_SECONDS = 5.0
+_MAX_EVENT_CHARS = 32_768
+_MAX_MEDIA_BYTES = 16_000
+_MAX_UTTERANCE_BYTES = 8_000 * 2 * 30
+_connections: set[WebSocket] = set()
+_active_sids: set[str] = set()
+
+
+class _ProtocolError(Exception):
+    """A frame violates the media-stream contract; do not log its contents."""
 
 
 class CallSession:
@@ -89,6 +105,13 @@ class CallSession:
         self.chunk_pace_sec: float = 0.02
         self._background_tasks: set[asyncio.Task[Any]] = set()
 
+    @property
+    def recognition_hint(self) -> str | None:
+        """For auto mode do not force the first buffered turn into English."""
+        if self.language_mode in ("en", "hi"):
+            return self.language_mode
+        return self.detected_language if self.turn_index else None
+
     def track_background_task(self, task: asyncio.Task[Any]) -> None:
         self._background_tasks.add(task)
         task.add_done_callback(self._background_tasks.discard)
@@ -97,38 +120,34 @@ class CallSession:
 @router.websocket("/ws/twilio")
 async def twilio_media_stream(
     websocket: WebSocket,
-    token: str | None = Query(default=None),
 ) -> None:
-    """Authenticated Twilio Media Streams WebSocket endpoint."""
-    token_payload: dict[str, Any] | None = None
-    if settings.AUTH_ENABLED:
-        token_payload = verify_stream_token(token)
-        if token_payload is None:
-            log.warning("ws.rejected_invalid_token")
-            await websocket.close(code=1008)
-            return
-
-    await websocket.accept()
+    """Authenticate the first start frame inside a bounded, side-effect-free handshake."""
+    if len(_connections) >= settings.MAX_CONCURRENT_CALLS or websocket.query_params:
+        await websocket.close(code=1008)
+        return
+    _connections.add(websocket)
     state: dict[str, CallSession | None] = {"session": None}
-
     try:
-        await asyncio.wait_for(
-            _handle_call(websocket, state, token_payload=token_payload),
-            timeout=settings.CALL_TIMEOUT_SECONDS,
-        )
-    except TimeoutError:
-        sid = state["session"].call_sid if state["session"] else "unknown"
-        log.warning("call.timeout", call_sid=sid)
-        with contextlib.suppress(Exception):
-            await websocket.close(code=1000)
-    except WebSocketDisconnect:
-        sid = state["session"].call_sid if state["session"] else "unknown"
-        log.info("call.disconnected", call_sid=sid)
-    except Exception as exc:
-        log.error("call.error", error=str(exc), exc_info=True)
+        await websocket.accept()
+        with contextlib.ExitStack() as claims:
+            try:
+                await asyncio.wait_for(
+                    _handle_call(websocket, state, claims),
+                    timeout=settings.CALL_TIMEOUT_SECONDS,
+                )
+            except _ProtocolError:
+                with contextlib.suppress(RuntimeError, OSError):
+                    await websocket.close(code=1008)
+            except TimeoutError:
+                with contextlib.suppress(RuntimeError, OSError):
+                    await websocket.close(code=1000)
+            except WebSocketDisconnect:
+                pass
+            finally:
+                if state["session"] is not None:
+                    await _finalize_call(state["session"])
     finally:
-        if state["session"] is not None:
-            await _finalize_call(state["session"])
+        _connections.discard(websocket)
         clear_call_context()
 
 
@@ -149,79 +168,127 @@ async def _trigger_barge_in(
     session.active_turn_task = None
     session._processing_turn = False
 
-    await send_clear(websocket, stream_sid)
-    stop_ms = min((time.monotonic() - onset) * 1000.0, session.voiced_speech_ms)
-    record_barge_in_stop(stop_ms)
-    log.info("turn.barge_in_triggered", call_sid=session.call_sid, stop_ms=round(stop_ms, 2))
+    # Wall-clock onset to completed local socket send, NOT media duration or carrier playout.
+    if await send_clear(websocket, stream_sid):
+        stop_ms = (time.monotonic() - onset) * 1000.0
+        record_barge_in_stop(stop_ms)
+        log.info("turn.barge_in_triggered", call_sid=session.call_sid, stop_ms=round(stop_ms, 2))
+    if active is not None:
+        with contextlib.suppress(asyncio.CancelledError):
+            await active
+
+
+async def _receive_text_frame(websocket: WebSocket) -> str:
+    message = await websocket.receive()
+    if message["type"] == "websocket.disconnect":
+        raise WebSocketDisconnect(message.get("code", 1000))
+    text = message.get("text")
+    if not isinstance(text, str):
+        raise _ProtocolError
+    return text
 
 
 async def _handle_call(
     websocket: WebSocket,
     state: dict[str, CallSession | None],
-    *,
-    token_payload: dict[str, Any] | None = None,
+    claims: contextlib.ExitStack,
 ) -> None:
     """Main Twilio Media Streams event loop."""
     session: CallSession | None = None
     stream_sid: str | None = None
 
-    async for raw_msg in websocket.iter_text():
+    handshake_deadline = asyncio.get_running_loop().time() + _HANDSHAKE_SECONDS
+    connected_seen = False
+    while True:
+        if session is None:
+            try:
+                async with asyncio.timeout_at(handshake_deadline):
+                    raw_msg = await _receive_text_frame(websocket)
+            except TimeoutError:
+                raise _ProtocolError from None
+        else:
+            raw_msg = await _receive_text_frame(websocket)
+        if len(raw_msg) > _MAX_EVENT_CHARS:
+            raise _ProtocolError
         try:
             msg = json.loads(raw_msg)
-        except json.JSONDecodeError:
-            continue
-
+        except (ValueError, RecursionError):
+            raise _ProtocolError from None
+        if not isinstance(msg, dict):
+            raise _ProtocolError
         event = msg.get("event")
+        if session is None and event not in ("connected", "start"):
+            raise _ProtocolError
+        if session is not None and msg.get("streamSid") not in (None, stream_sid):
+            raise _ProtocolError
 
         if event == "connected":
-            log.info("twilio.connected")
+            if connected_seen or session is not None:
+                raise _ProtocolError
+            connected_seen = True
 
         elif event == "start":
-            start_data = msg.get("start") or {}
-            token_call_sid = str(token_payload.get("call_sid") or "") if token_payload else ""
-            token_agent_id = str(token_payload.get("agent_id") or "") if token_payload else ""
-
-            call_sid = str(
-                start_data.get("callSid") or token_call_sid or f"local-{uuid.uuid4().hex[:8]}"
-            )
-            stream_sid = str(start_data.get("streamSid") or msg.get("streamSid") or "")
+            if session is not None:
+                raise _ProtocolError
+            start_data = msg.get("start")
+            if not isinstance(start_data, dict):
+                raise _ProtocolError
+            call_sid = start_data.get("callSid")
+            stream_sid = start_data.get("streamSid") or msg.get("streamSid")
+            if (
+                not isinstance(call_sid, str)
+                or not 1 <= len(call_sid) <= 50
+                or not isinstance(stream_sid, str)
+                or not 1 <= len(stream_sid) <= 64
+                or msg.get("streamSid") not in (None, stream_sid)
+            ):
+                raise _ProtocolError
             custom_params = _parse_custom_parameters(start_data.get("customParameters"))
-            agent_id = custom_params.get("agentId") or token_agent_id or DEFAULT_AGENT_ID
-
+            if settings.AUTH_ENABLED:
+                token = custom_params.get("streamToken", "")
+                if not token.isascii() or len(token) + len("streamToken") >= 500:
+                    raise _ProtocolError
+                signed = verify_stream_token(token)
+                if not signed or signed.get("call_sid") != call_sid:
+                    raise _ProtocolError
+                agent_id = str(signed.get("agent_id") or DEFAULT_AGENT_ID)
+                if custom_params.get("agentId", agent_id) != agent_id:
+                    raise _ProtocolError
+                # Bound to the signed outbound webhook, never an in-stream caller override.
+                phone = str(signed.get("phone") or "")
+            else:
+                agent_id = custom_params.get("agentId") or DEFAULT_AGENT_ID
+                phone = custom_params.get("to", "")
+            if call_sid in _active_sids:
+                raise _ProtocolError
+            _active_sids.add(call_sid)
+            claims.callback(_active_sids.discard, call_sid)
             session = CallSession(call_sid=call_sid, agent_id=agent_id)
-            if custom_params.get("fastPace") == "1":
+            if (
+                settings.TWILIO_MODE == "offline"
+                and not settings.is_production
+                and custom_params.get("fastPace") == "1"
+            ):
                 session.chunk_pace_sec = 0.005
-            session.phone_number = str(
-                custom_params.get("to") or start_data.get("to", "") or start_data.get("from", "")
-            )
+            session.phone_number = phone
+            # A failed or duplicate durable claim must not start providers or finalize a
+            # session this connection does not own. Hold the local claim until cleanup.
+            try:
+                await CRMService.create_call_record(session)
+            except CRMUnavailableError:
+                await websocket.close(code=1013)
+                return
+            if (settings.db_configured or settings.is_production) and session.call_db_id is None:
+                await websocket.close(code=1013)
+                return
             state["session"] = session
             bind_call_context(call_sid)
-
-            if (
-                settings.ENABLE_STREAMING_STT
-                and settings.DEEPGRAM_API_KEY
-                and settings.effective_stt_provider in ("auto", "deepgram")
-            ):
-                stream = DeepgramStreamingSession(
-                    call_sid=call_sid,
-                    hint_language=session.detected_language,
-                )
-                if await stream.start():
-                    session.stt_stream = stream
 
             log.info(
                 "call.started",
                 call_sid=call_sid,
-                phone=session.phone_number,
                 agent_id=agent_id,
             )
-            # The CRM is best-effort for a live call: when it is down the caller still gets the
-            # default agent, and the failure is logged and counted by CRMService.
-            try:
-                await CRMService.create_call_record(session)
-            except CRMUnavailableError:
-                log.warning("call.crm_record_degraded", call_sid=call_sid)
-
             try:
                 agent = await CRMService.get_agent(agent_id)
             except CRMUnavailableError:
@@ -238,6 +305,20 @@ async def _handle_call(
                 if agent.get("greeting_hi"):
                     session.greeting_hi = str(agent["greeting_hi"])
 
+            if session.language_mode in ("en", "hi"):
+                session.detected_language = session.language_mode
+            if (
+                settings.ENABLE_STREAMING_STT
+                and settings.DEEPGRAM_API_KEY
+                and settings.effective_stt_provider in ("auto", "deepgram")
+            ):
+                stream = DeepgramStreamingSession(
+                    call_sid=call_sid,
+                    hint_language=session.recognition_hint,
+                )
+                if await stream.start():
+                    session.stt_stream = stream
+
             greeting = session.greeting_hi if session.language_mode == "hi" else session.greeting_en
             greet_lang = "hi" if session.language_mode == "hi" else "en"
             session.active_turn_task = asyncio.create_task(
@@ -245,11 +326,18 @@ async def _handle_call(
             )
 
         elif event == "media" and session and stream_sid:
-            payload = (msg.get("media") or {}).get("payload", "")
-            if not payload:
-                continue
-
-            mulaw_audio = base64.b64decode(payload)
+            media = msg.get("media")
+            if not isinstance(media, dict) or msg.get("streamSid") != stream_sid:
+                raise _ProtocolError
+            payload = media.get("payload")
+            if not isinstance(payload, str) or not payload:
+                raise _ProtocolError
+            try:
+                mulaw_audio = base64.b64decode(payload, validate=True)
+            except (ValueError, binascii.Error):
+                raise _ProtocolError from None
+            if not 1 <= len(mulaw_audio) <= _MAX_MEDIA_BYTES:
+                raise _ProtocolError
             pcm_audio = mulaw_to_pcm16(mulaw_audio)
             streaming_healthy = session.stt_stream is not None and session.stt_stream.is_healthy
             if streaming_healthy and session.stt_stream is not None:
@@ -260,8 +348,10 @@ async def _handle_call(
             now = time.monotonic()
 
             if energy > settings.VAD_ENERGY_THRESHOLD:
+                if len(session.audio_buffer) + len(pcm_audio) > _MAX_UTTERANCE_BYTES:
+                    raise _ProtocolError
                 session.audio_buffer.extend(pcm_audio)
-                if not session.is_speaking:
+                if session.speech_onset_time is None:
                     session.speech_onset_time = now
                     session.voiced_speech_ms = 0.0
                 session.is_speaking = True
@@ -269,9 +359,7 @@ async def _handle_call(
                 session.audio_silence_ms = 0.0
                 session.last_speech_time = now
 
-                onset = session.speech_onset_time or now
-                sustained_ms = max((now - onset) * 1000.0, session.voiced_speech_ms)
-                if sustained_ms >= settings.BARGE_IN_DEBOUNCE_MS and (
+                if session.voiced_speech_ms >= settings.BARGE_IN_DEBOUNCE_MS and (
                     session.tts_playing
                     or (
                         session.active_turn_task is not None and not session.active_turn_task.done()
@@ -280,6 +368,9 @@ async def _handle_call(
                     await _trigger_barge_in(websocket, session, stream_sid)
 
             elif session.is_speaking:
+                # Debounce uninterrupted speech, not separate sounds across silence.
+                session.speech_onset_time = None
+                session.voiced_speech_ms = 0.0
                 session.audio_silence_ms += frame_ms
                 silence_ms = max(
                     (now - session.last_speech_time) * 1000.0,
@@ -347,9 +438,8 @@ async def _execute_turn_pipeline(
 
     language = resolve_conversation_language(cleaned, None, session.detected_language)
     session.detected_language = language
-    if session.was_interrupted:
-        cleaned = f"[Customer interrupted] {cleaned}"
-        session.was_interrupted = False
+    interrupted = session.was_interrupted
+    session.was_interrupted = False
 
     log.info(
         "turn.user_speech",
@@ -364,6 +454,7 @@ async def _execute_turn_pipeline(
         call_sid=session.call_sid,
         turn_index=session.turn_index,
         user_text=cleaned,
+        interrupted=interrupted,
         language=language,
         conversation_history=session.conversation_history,
         system_prompt=session.system_prompt,
@@ -469,7 +560,7 @@ async def _process_utterance(
             latency = TurnLatency(call_sid=session.call_sid, turn_index=session.turn_index)
             stt_result = await STTService.transcribe(
                 audio_bytes,
-                hint_language=session.detected_language,
+                hint_language=session.recognition_hint,
             )
             latency.mark_stt(int(stt_result["latency_ms"]))
             transcript = str(stt_result.get("transcript") or "")
@@ -593,10 +684,13 @@ async def _generate_and_send_tts(
         session.tts_playing = False
 
 
-async def send_clear(websocket: WebSocket, stream_sid: str) -> None:
+async def send_clear(websocket: WebSocket, stream_sid: str) -> bool:
     """Send Twilio Media Streams ``clear`` event to flush buffered playback."""
-    with contextlib.suppress(Exception):
+    try:
         await websocket.send_json({"event": "clear", "streamSid": stream_sid})
+    except (WebSocketDisconnect, OSError, RuntimeError):
+        return False
+    return True
 
 
 async def _finalize_call(session: CallSession) -> None:
@@ -646,21 +740,6 @@ def _parse_custom_parameters(raw: object) -> dict[str, str]:
                 out[str(item["name"])] = str(item["value"])
         return out
     return {}
-
-
-def mulaw_to_pcm16(mulaw_bytes: bytes) -> bytes:
-    """Decode G.711 mu-law bytes to 16-bit signed PCM."""
-    result: list[int] = []
-    for raw in mulaw_bytes:
-        byte = (~raw) & 0xFF
-        sign = byte & 0x80
-        exponent = (byte >> 4) & 0x07
-        mantissa = byte & 0x0F
-        sample = ((mantissa << 1) + 33) << (exponent + 2)
-        if sign:
-            sample = -sample
-        result.append(max(-32768, min(32767, sample)))
-    return struct.pack(f"<{len(result)}h", *result)
 
 
 def compute_rms(pcm_bytes: bytes) -> float:

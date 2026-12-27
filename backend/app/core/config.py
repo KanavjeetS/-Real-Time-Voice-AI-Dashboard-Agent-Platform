@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
 
     # ── Auth & RBAC ───────────────────────────
+    DEPLOYMENT_TENANT_ID: str = Field(default="default", pattern=r"^[A-Za-z0-9_-]{1,64}$")
     AUTH_ENABLED: bool = True
     API_KEYS: str = ""
     AUTH_DEMO_USERS_JSON: str = ""
@@ -44,10 +45,12 @@ class Settings(BaseSettings):
 
     # ── Rate Limiting & Input Bounds ──────────
     RATE_LIMIT_ENABLED: bool = True
-    RATE_LIMIT_USER_CAPACITY: float = Field(default=20.0, gt=0.0)
-    RATE_LIMIT_USER_REFILL_PER_SEC: float = Field(default=1.0, gt=0.0)
-    RATE_LIMIT_GLOBAL_CAPACITY: float = Field(default=60.0, gt=0.0)
-    RATE_LIMIT_GLOBAL_REFILL_PER_SEC: float = Field(default=5.0, gt=0.0)
+    RATE_LIMIT_BACKEND: Literal["auto", "memory", "redis"] = "auto"
+    RATE_LIMIT_NAMESPACE: str = Field(default="voice", pattern=r"^[A-Za-z0-9_-]{1,48}$")
+    RATE_LIMIT_USER_CAPACITY: int = Field(default=20, ge=1, le=100_000)
+    RATE_LIMIT_USER_REFILL_PER_SEC: float = Field(default=1.0, ge=0.001, le=10000.0)
+    RATE_LIMIT_GLOBAL_CAPACITY: int = Field(default=60, ge=1, le=100_000)
+    RATE_LIMIT_GLOBAL_REFILL_PER_SEC: float = Field(default=5.0, ge=0.001, le=10000.0)
     MAX_BODY_BYTES: int = Field(default=65536, ge=256)
     MAX_TEXT_LENGTH: int = Field(default=4096, ge=32)
     MAX_PHONE_LENGTH: int = Field(default=32, ge=8)
@@ -74,6 +77,7 @@ class Settings(BaseSettings):
     GROQ_LLM_MODEL: str = "llama-3.1-8b-instant"
     GROQ_INTENT_MODEL: str = "llama-3.1-8b-instant"
     GROQ_STT_MODEL: str = "whisper-large-v3"
+    LOCAL_WHISPER_MODEL_DIR: str = ""  # Optional verified on-disk CTranslate2 model; no download.
     GROQ_STT_LANGUAGE: str = ""
     DEEPGRAM_API_KEY: str = ""
     ENABLE_STREAMING_STT: bool = True
@@ -128,9 +132,19 @@ class Settings(BaseSettings):
             )
         if self.is_production and not self.AUTH_ENABLED:
             raise ValueError("AUTH_ENABLED=false is not allowed when APP_ENV=production")
+        if self.is_production and (not self.RATE_LIMIT_ENABLED or not self.shared_admission):
+            raise ValueError("Production requires shared Redis rate limiting")
+        if self.RATE_LIMIT_ENABLED and self.shared_admission and not self.REDIS_URL.strip():
+            raise ValueError("Shared rate limiting requires REDIS_URL")
         if self.CALLING_HOURS_END_IST <= self.CALLING_HOURS_START_IST:
             raise ValueError("CALLING_HOURS_END_IST must be greater than CALLING_HOURS_START_IST")
         return self
+
+    @property
+    def shared_admission(self) -> bool:
+        return self.RATE_LIMIT_BACKEND == "redis" or (
+            self.RATE_LIMIT_BACKEND == "auto" and self.is_production
+        )
 
     @property
     def using_dev_secret_fallback(self) -> bool:

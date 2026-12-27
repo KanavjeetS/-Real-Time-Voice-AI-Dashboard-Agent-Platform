@@ -130,6 +130,21 @@ class DNCEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
 
 
+class ContactReview(Base):
+    """Pending first-party contact restriction; no raw speech or transcript retained here."""
+
+    __tablename__ = "contact_reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    call_sid: Mapped[str | None] = mapped_column(String(50))
+    turn_index: Mapped[int | None] = mapped_column(Integer)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[str | None] = mapped_column(String(64))
+    evidence_ref: Mapped[str | None] = mapped_column(String(120))
+
+
 class CallbackBooking(Base):
     """Scheduled customer callback calendar entry."""
 

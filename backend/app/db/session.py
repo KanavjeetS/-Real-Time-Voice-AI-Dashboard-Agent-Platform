@@ -50,12 +50,20 @@ AsyncSessionLocal: async_sessionmaker[AsyncSession] | None = None
 
 def _tables_to_create(sync_conn: Connection) -> list[Table]:
     """Create missing CRM/compliance tables; preserve pre-owned Supabase leads table."""
-    from app.models.call import Agent, Call, CallbackBooking, CallTurn, DNCEntry, Lead
+    from app.models.call import (
+        Agent,
+        Call,
+        CallbackBooking,
+        CallTurn,
+        ContactReview,
+        DNCEntry,
+        Lead,
+    )
 
     insp = inspect(sync_conn)
     pending: list[Table] = []
 
-    for model in (Agent, Call, CallTurn, DNCEntry, CallbackBooking):
+    for model in (Agent, Call, CallTurn, DNCEntry, ContactReview, CallbackBooking):
         if not insp.has_table(model.__tablename__):
             pending.append(cast(Table, model.__table__))
 
@@ -105,8 +113,6 @@ async def init_db(database_url: str | None = None) -> None:
         autocommit=False,
         autoflush=False,
     )
-
-    from app.models.call import Agent, Call, CallbackBooking, CallTurn, DNCEntry, Lead  # noqa: F401
 
     try:
         async with engine.begin() as conn:

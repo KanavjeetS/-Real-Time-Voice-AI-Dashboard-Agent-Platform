@@ -228,7 +228,7 @@ async def test_twilio_hmac_xml_escape_and_signed_recordings(
         )
         assert r_inj.status_code == 422
 
-        # Valid signature + safe agentId -> 200 XML with ?token=
+        # Signed custom start parameter, never an access token in the URL.
         good_agent = "00000000-0000-0000-0000-000000000001"
         url_good = f"http://testserver/api/v1/ws/twilio/twiml?agentId={good_agent}"
         sig_good = validator.compute_signature(url_good, {"CallSid": "CA101"})
@@ -239,7 +239,20 @@ async def test_twilio_hmac_xml_escape_and_signed_recordings(
             headers={"X-Twilio-Signature": sig_good},
         )
         assert r_ok.status_code == 200
-        assert "/api/v1/ws/twilio?token=" in r_ok.text
+        from xml.etree import ElementTree as ET
+
+        from app.core.security import verify_stream_token
+
+        stream = ET.fromstring(r_ok.text).find("./Connect/Stream")  # noqa: S314 - local fixture
+        assert stream is not None
+        ws_url = stream.attrib["url"]
+        assert ws_url.startswith("wss://") and ws_url.endswith("/api/v1/ws/twilio")
+        assert "?" not in ws_url
+        params = {p.attrib["name"]: p.attrib["value"] for p in stream.findall("Parameter")}
+        assert len("streamToken") + len(params["streamToken"]) < 500
+        signed = verify_stream_token(params["streamToken"])
+        assert signed is not None and signed["call_sid"] == "CA101"
+        assert signed["agent_id"] == good_agent
         assert good_agent in r_ok.text
 
         # Seed a Call with internal recording URL -> verify /calls returns signed URL only

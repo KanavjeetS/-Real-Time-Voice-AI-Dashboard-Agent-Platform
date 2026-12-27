@@ -36,7 +36,7 @@ class DeepgramStreamingSession:
         stall_timeout_s: float | None = None,
     ) -> None:
         self.call_sid = call_sid
-        self.hint_language = hint_language or "en"
+        self.hint_language = hint_language
         self.stall_timeout_s = (
             settings.DEEPGRAM_STALL_TIMEOUT_S if stall_timeout_s is None else stall_timeout_s
         )
@@ -73,8 +73,9 @@ class DeepgramStreamingSession:
             "&vad_events=true"
             "&smart_format=true"
         )
-        if settings.GROQ_STT_LANGUAGE in ("en", "hi"):
-            query += f"&language={settings.GROQ_STT_LANGUAGE}"
+        lang = self.hint_language or settings.GROQ_STT_LANGUAGE
+        if lang in ("en", "hi"):
+            query += f"&language={lang}"
         url = f"wss://api.deepgram.com/v1/listen?{query}"
         try:
             self.ws = await websockets.connect(

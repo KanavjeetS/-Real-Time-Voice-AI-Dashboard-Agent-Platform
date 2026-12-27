@@ -3,39 +3,35 @@
 from __future__ import annotations
 
 import asyncio
-import math
 import uuid
 from typing import Any
 
 import structlog
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.conversation.contact_review import pending_review
 from app.conversation.tools import (
     book_callback,
     is_phone_dnc,
     list_callbacks,
     trigger_warm_transfer,
 )
+from app.core.admission import admit_dial, admit_webhook
 from app.core.config import settings
 from app.core.errors import DNCCheckUnavailableError, record_dependency_failure
 from app.core.security import (
     AuthPrincipal,
-    client_identifier,
     create_stream_token,
     escape_xml_attr,
-    global_call_rate_limiter,
     reconstruct_twilio_request_url,
     require_operator,
     require_viewer,
     sanitize_input_text,
-    user_call_rate_limiter,
     validate_agent_id,
     verify_twilio_signature,
-    webhook_rate_limiter,
 )
-from app.observability.latency import RATE_LIMIT_DROPPED
 from app.services.crm import CRMService
 from app.services.providers_offline import OfflineTwilio
 from app.utils.phone import (
@@ -50,6 +46,8 @@ router = APIRouter()
 
 class InitiateCallRequest(BaseModel):
     """Request body for triggering an outbound voice call."""
+
+    model_config = ConfigDict(extra="forbid")
 
     phone_number: str = Field(..., min_length=4, max_length=32)
     agent_id: str | None = Field(default=None, max_length=64)
@@ -98,16 +96,7 @@ class WarmTransferRequest(BaseModel):
 
 
 async def _validate_twilio_webhook(request: Request, form_params: dict[str, str]) -> None:
-    if settings.RATE_LIMIT_ENABLED:
-        host = request.client.host if request.client is not None else "unknown"
-        decision = webhook_rate_limiter.allow(client_identifier(host))
-        if not decision.allowed:
-            RATE_LIMIT_DROPPED.labels(scope="webhook").inc()
-            raise HTTPException(
-                status_code=429,
-                detail="Webhook rate limit exceeded",
-                headers={"Retry-After": str(max(1, math.ceil(decision.retry_after_seconds)))},
-            )
+    await admit_webhook(request.client.host if request.client is not None else "unknown")
 
     signature = request.headers.get("X-Twilio-Signature")
     req_url = reconstruct_twilio_request_url(request)
@@ -126,23 +115,7 @@ async def initiate_call(
     principal: AuthPrincipal = Depends(require_operator),
 ) -> dict[str, Any]:
     """Trigger an outbound call (enforces RBAC, rate limits, DNC, and IST calling hours)."""
-    if settings.RATE_LIMIT_ENABLED:
-        user_dec = user_call_rate_limiter.allow(client_identifier(principal.user_id))
-        if not user_dec.allowed:
-            RATE_LIMIT_DROPPED.labels(scope="user_call").inc()
-            raise HTTPException(
-                status_code=429,
-                detail="Per-user call initiation rate limit exceeded",
-                headers={"Retry-After": str(max(1, math.ceil(user_dec.retry_after_seconds)))},
-            )
-        global_dec = global_call_rate_limiter.allow("__global__")
-        if not global_dec.allowed:
-            RATE_LIMIT_DROPPED.labels(scope="global_call").inc()
-            raise HTTPException(
-                status_code=429,
-                detail="Global call initiation rate limit exceeded",
-                headers={"Retry-After": str(max(1, math.ceil(global_dec.retry_after_seconds)))},
-            )
+    await admit_dial(principal)
 
     to_number = req.phone_number
 
@@ -160,6 +133,16 @@ async def initiate_call(
             status_code=409,
             detail="Dial blocked: phone number is registered on the Do-Not-Call (DNC) list.",
         )
+
+    if settings.db_configured or settings.effective_twilio_mode == "live":
+        try:
+            held = await pending_review(to_number)
+        except DNCCheckUnavailableError as exc:
+            raise HTTPException(
+                status_code=503, detail="Cannot verify contact review status"
+            ) from exc
+        if held:
+            raise HTTPException(status_code=409, detail="Dial paused for contact preference review")
 
     if settings.ENFORCE_CALLING_HOURS and not is_within_indian_calling_hours():
         start_h = settings.CALLING_HOURS_START_IST
@@ -217,11 +200,9 @@ async def initiate_call(
             from_=settings.TWILIO_PHONE_NUMBER,
             url=webhook_url,
             method="POST",
-            record=True,
-            recording_status_callback=(
-                f"{settings.TWILIO_WEBHOOK_BASE_URL}/api/v1/calls/recording-status"
-            ),
-            recording_status_callback_method="POST",
+            # No durable, verified per-call recording consent exists in this API.
+            # Do not record first and ask later. Legacy recording retrieval is separate.
+            record=False,
             status_callback=f"{settings.TWILIO_WEBHOOK_BASE_URL}/api/v1/calls/status",
             status_callback_method="POST",
         )
@@ -267,18 +248,37 @@ async def twiml_connect(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    stream_token = create_stream_token(call_sid=CallSid, agent_id=safe_agent)
-    ws_base = (
-        settings.TWILIO_WEBHOOK_BASE_URL.rstrip("/")
-        .replace("https://", "wss://")
-        .replace("http://", "ws://")
-    )
-    ws_url = escape_xml_attr(f"{ws_base}/api/v1/ws/twilio?token={stream_token}")
+    if not CallSid or len(CallSid) > 50:
+        raise HTTPException(status_code=422, detail="Missing or invalid CallSid")
+    # The signed webhook, not a later WebSocket frame, supplies the destination.
+    phone = form_params.get("To", "")
+    if phone:
+        try:
+            phone = normalize_phone_e164(phone)
+        except ValueError:
+            phone = ""  # an anonymous/non-telephone endpoint must not drive phone actions
+    stream_token = create_stream_token(call_sid=CallSid, agent_id=safe_agent, phone_number=phone)
+    if len("streamToken") + len(stream_token) >= 500:
+        raise HTTPException(status_code=422, detail="Stream parameters too long")
+    from urllib.parse import urlsplit
+
+    base = urlsplit(settings.TWILIO_WEBHOOK_BASE_URL.rstrip("/"))
+    if (
+        base.scheme not in {"https", "http"}
+        or not base.hostname
+        or base.query
+        or base.fragment
+        or base.username
+        or base.password
+        or (settings.is_production and base.scheme != "https")
+    ):
+        raise HTTPException(status_code=503, detail="Invalid public webhook origin")
+    ws_url = escape_xml_attr(f"wss://{base.netloc}{base.path}/api/v1/ws/twilio")
     param_xml = (
-        f'        <Parameter name="agentId" value="{escape_xml_attr(safe_agent)}" />\n'
-        if safe_agent
-        else ""
+        f'        <Parameter name="streamToken" value="{escape_xml_attr(stream_token)}" />\n'
     )
+    if safe_agent:
+        param_xml += f'        <Parameter name="agentId" value="{escape_xml_attr(safe_agent)}" />\n'
     twiml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         "<Response>\n"

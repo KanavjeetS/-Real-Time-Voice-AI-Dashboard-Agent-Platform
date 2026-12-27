@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.conversation.contact_review import release_review, review_queue
 from app.conversation.tools import list_dnc_entries, register_dnc_opt_out, remove_dnc_entry
 from app.core.config import settings
 from app.core.security import (
     AuthPrincipal,
+    require_admin,
     require_operator,
     require_viewer,
     sanitize_input_text,
@@ -90,3 +93,29 @@ async def delete_dnc_entry(
     if not removed:
         raise HTTPException(status_code=404, detail="Phone number not found in DNC registry")
     return {"removed": True, "phone": normalized}
+
+
+@router.get("/contact-reviews")
+async def list_contact_reviews(
+    limit: int = Query(default=50, ge=1, le=200), _principal: AuthPrincipal = Depends(require_admin)
+) -> list[dict[str, str | int | None]]:
+    """Open review IDs and masked destinations; only within this deployment database."""
+    return await review_queue(limit)
+
+
+class ReviewRelease(BaseModel):
+    """Reference to a separately adjudicated case; never paste caller conversations here."""
+
+    evidence_ref: str = Field(
+        min_length=3, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_./:-]+$"
+    )
+
+
+@router.post("/contact-reviews/{review_id}/release")
+async def release_contact_review(
+    review_id: uuid.UUID, payload: ReviewRelease, principal: AuthPrincipal = Depends(require_admin)
+) -> dict[str, bool]:
+    """Admin only. This does not remove permanent DNC or release any other review."""
+    if not await release_review(review_id, principal.user_id, payload.evidence_ref):
+        raise HTTPException(status_code=404, detail="No matching open review")
+    return {"released": True}

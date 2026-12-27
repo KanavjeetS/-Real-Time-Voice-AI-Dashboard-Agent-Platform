@@ -24,7 +24,7 @@ docker compose exec api alembic current
 docker compose exec redis redis-cli -a "${REDIS_PASSWORD:-vahanai-local-redis-pass}" ping
 ```
 
-> **Upgrading an existing Docker volume from pre-FDE schema:** If `api` fails migration because an older volume lacks `dnc_entries` / `callback_bookings` / `alembic_version`, reset the local volume with `docker compose down -v && docker compose up -d --build`.
+**Existing or unversioned database:** Stop dials and quiesce all workers. Take an encrypted backup including DNC and review decisions; verify restoration into an isolated database. Inspect both the actual schema and `alembic current`; rehearse `alembic upgrade head` on the restored copy before any real rollout. Migration 0002 can adopt the exact known precreated review schema and preserves every existing hold. Older decisions may have a missing source turn: leave that unknown, do not release them automatically. If the initial schema or revision history is incomplete or mismatched, stop and obtain a reviewed data-preserving migration; do not stamp a guessed revision, delete volumes or discard the registry. Application rollback must keep the migrated ledger and block dialing until the old version can enforce outstanding holds.
 
 ---
 
@@ -50,7 +50,7 @@ docker compose exec redis redis-cli -a "${REDIS_PASSWORD:-vahanai-local-redis-pa
    - `503`: `TWILIO_MODE=live` without `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`. Switch to `TWILIO_MODE=offline` for local testing or configure Twilio credentials.
 3. **Check WebSocket & Twilio Signature failures (`403` / WS close `1008`):**
    - Confirm `TWILIO_WEBHOOK_BASE_URL` matches the exact public HTTPS URL (e.g., ngrok or Railway domain) with **no trailing slash**, because `X-Twilio-Signature` is computed over the full URL.
-   - Confirm `WS /api/v1/ws/twilio?token=...` receives a fresh stream token (`STREAM_TOKEN_TTL_SECONDS=300`) signed with the same `SECRET_KEY` across all replicas.
+   - Confirm `WS /api/v1/ws/twilio` receives a fresh `start.customParameters.streamToken` (`STREAM_TOKEN_TTL_SECONDS=300`) signed with the same `SECRET_KEY` across all replicas.
 4. **Verify offline smoke path (isolates external provider issues from platform issues):**
    ```bash
    python scripts/demo.py --base-url http://localhost:18081 --calls 5

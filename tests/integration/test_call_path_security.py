@@ -353,6 +353,8 @@ async def test_live_dial_runs_twilio_sdk_off_the_event_loop(
 
     class _FakeCalls:
         def create(self, **_kwargs: Any) -> _FakeCall:
+            assert _kwargs["record"] is False
+            assert "recording_status_callback" not in _kwargs
             calls.append(threading.get_ident())
             return _FakeCall()
 
@@ -596,3 +598,14 @@ async def test_recording_proxy_refuses_untrusted_stored_url() -> None:
         assert unknown.status_code == 404
         bad_id = await client.get(build_signed_recording_url("not-a-uuid"))
         assert bad_id.status_code == 422
+
+
+async def test_unverified_recording_request_never_reaches_provider() -> None:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        reply = await client.post(
+            "/api/v1/calls/initiate",
+            headers=ADMIN,
+            json={"phone_number": SAFE_NUMBER, "record": True},
+        )
+    assert reply.status_code == 422

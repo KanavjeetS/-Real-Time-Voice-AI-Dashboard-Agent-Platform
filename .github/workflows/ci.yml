@@ -38,6 +38,14 @@ jobs:
       - name: Mypy strict check
         run: uv run python -m mypy --strict backend simulator tests evals scripts/demo.py
 
+      - name: Require native shared-admission test service
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y redis-server
+          binary=$(command -v redis-server)
+          test -x "$binary"
+          echo "VOICE_ADMISSION_SERVER=$binary" >> "$GITHUB_ENV"
+
       - name: Run pytest suite with coverage gate
         # fail_under lives in [tool.coverage.report] in pyproject.toml.
         run: uv run python -m pytest -q --cov --cov-report=term --cov-report=xml:coverage.xml

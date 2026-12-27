@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
+from app.core.admission import shared_store_ready
 from app.core.config import settings
 from app.core.errors import DB_ERRORS
 from app.core.reliability import CircuitState, llm_circuit_breaker, stt_circuit_breaker
@@ -80,12 +81,14 @@ async def readyz() -> JSONResponse:
     llm_state = llm_circuit_breaker.state
     stt_state = stt_circuit_breaker.state
     breakers_ready = llm_state != CircuitState.OPEN and stt_state != CircuitState.OPEN
-    is_ready = db_ready and breakers_ready
+    admission_ready = await shared_store_ready()
+    is_ready = db_ready and breakers_ready and admission_ready
 
     payload = {
         "status": "ready" if is_ready else "not_ready",
         "checks": {
             "database_ok": db_ready,
+            "admission_store_ready": admission_ready,
             "database_crm_ready": db_crm_ready,
             "llm_circuit_breaker": llm_state.value,
             "stt_circuit_breaker": stt_state.value,

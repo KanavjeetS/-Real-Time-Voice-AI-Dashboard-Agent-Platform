@@ -8,15 +8,15 @@
    - Three RBAC roles are enforced across endpoints:
      - `viewer`: read-only access to `/calls`, `/calls/{id}/turns`, `/dashboard/stats`, `/analytics/*`, `/agents`, `/dnc`, `/callbacks`, and signed recordings.
      - `operator`: initiate outbound calls, manage DNC entries, book callbacks, trigger warm transfers, and run simulator batches.
-     - `admin`: create, update, and deactivate multi-tenant agent profiles.
+     - `admin`: create, update, and deactivate agent profiles within the deployment organization.
    - `SECRET_KEY` (>= 16 characters) is strictly required when `APP_ENV=production`. A deterministic non-production fallback is active only in local/simulator environments and logs a startup warning.
 
 2. **Twilio Webhook Authentication, TwiML Escaping & WebSocket Tokens**
    - `POST /api/v1/ws/twilio/twiml`, `POST /api/v1/calls/status`, and `POST /api/v1/calls/recording-status` verify `X-Twilio-Signature` via `twilio.request_validator.RequestValidator` whenever `TWILIO_VALIDATE_SIGNATURE=true` (reconstructing reverse-proxy URLs from `X-Forwarded-Proto`/`X-Forwarded-Host` and `TWILIO_WEBHOOK_BASE_URL`).
-   - TwiML generation validates `agentId` against `^[A-Za-z0-9\-_]{1,64}$`, escapes XML attribute values via `xml.sax.saxutils.escape`, and mints short-lived (`STREAM_TOKEN_TTL_SECONDS=300`) HMAC-SHA256 `?token=` credentials for `WS /api/v1/ws/twilio`.
+   - TwiML generation validates `agentId` against `^[A-Za-z0-9\-_]{1,64}$`, escapes XML attribute values via `xml.sax.saxutils.escape`, and mints short-lived (`STREAM_TOKEN_TTL_SECONDS=300`) HMAC-SHA256 `start.customParameters.streamToken` credentials (never place them in URL/query/access logs) for `WS /api/v1/ws/twilio`.
 
 3. **Rate Limiting, Request Size Bounds & CORS**
-   - Thread-safe, LRU-bounded (`max_clients=10,000`) `TokenBucketRateLimiter` instances enforce per-user (`RATE_LIMIT_USER_CAPACITY`) and global (`RATE_LIMIT_GLOBAL_CAPACITY`) budgets on `/api/v1/calls/initiate` and webhook routes, returning `HTTP 429` with `Retry-After` and tracking `vahanai_rate_limit_dropped_total`.
+   - Production uses atomic server-clock Redis/Valkey admission (per-process limits are development-only) to enforce per-user (`RATE_LIMIT_USER_CAPACITY`) and global (`RATE_LIMIT_GLOBAL_CAPACITY`) budgets on `/api/v1/calls/initiate` and webhook routes, returning `HTTP 429` with `Retry-After` and tracking `vahanai_rate_limit_dropped_total`.
    - HTTP middleware assigns/normalizes `X-Request-ID`, rejects request bodies above `MAX_BODY_BYTES` (`65536` bytes -> `HTTP 413`), and enforces explicit `CORS_ALLOWED_ORIGINS` (wildcards are stripped/rejected when `allow_credentials=true`).
 
 4. **PII Redaction & Input Sanitization**
@@ -26,7 +26,7 @@
 
 5. **Signed Recording URLs & Telephony Compliance (DNC / Consent / Calling Hours)**
    - Raw Twilio `RecordingUrl` values are stored internally and never returned to API clients. `/api/v1/calls` and `/api/v1/dashboard/stats` issue short-lived HMAC-SHA256 signed URLs (`/api/v1/recordings/{call_id}?expires=...&sig=...`), verified by the proxy playback endpoint.
-   - Outbound call greetings include a bilingual recording consent notice.
+   - The outbound SDK explicitly disables recording. A greeting or an operator checkbox is not proof of per-call consent. Automatic recording must remain off until independently verifiable consent, revocation, and retention controls exist. Transcripts are distinct from recordings: use synthetic data only until review of disclosure, retention and erasure.
    - Do-Not-Call (`dnc_entries`) checks block pre-dial call initiation (`HTTP 409`) and auto-enroll callers who request opt-out (`"stop calling"` / `"कॉल मत करो"`).
    - Indian calling-hour guard (`CALLING_HOURS_START_IST=9` to `CALLING_HOURS_END_IST=21`) blocks out-of-window dials (`HTTP 403`) when `ENFORCE_CALLING_HOURS=true`.
 

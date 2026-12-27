@@ -50,9 +50,9 @@
 
 ```
 Caller / Simulator (G.711 μ-law 8kHz WS)
-   │  POST /api/v1/ws/twilio/twiml  (X-Twilio-Signature HMAC + XML-escaped Parameters + ?token=)
+   │  POST /api/v1/ws/twilio/twiml  (X-Twilio-Signature HMAC + XML-escaped Parameters; no query token)
    ▼
-Twilio / Offline Simulator ──► WS /api/v1/ws/twilio?token=<HMAC-SHA256>
+Twilio / Offline Simulator ──► WS /api/v1/ws/twilio (start.customParameters.streamToken)
    │
    ├──► Speech Guard & Barge-In Controller (RMS > threshold, 150ms debounce)
    │       ├─► Cancels active_turn_task + sets tts_cancel_event + sends {"event":"clear"}
@@ -72,18 +72,18 @@ Twilio / Offline Simulator ──► WS /api/v1/ws/twilio?token=<HMAC-SHA256>
 - **Authentication & RBAC (`admin`, `operator`, `viewer`):** `POST /api/v1/auth/login` verifies PBKDF2-SHA256 passwords in constant time and issues HS256 JWTs signed with `SECRET_KEY`; `X-API-Key` is supported for service/CI callers. `SECRET_KEY` is mandatory (`>=16` chars) in `production`, with a startup-warned deterministic fallback only in non-production.
   - `viewer`: read calls, transcripts, dashboard stats, analytics, agents, DNC list, callbacks, signed recordings.
   - `operator`: initiate outbound calls, book callbacks, manage DNC entries, trigger warm transfer & simulator runs.
-  - `admin`: create, update, and deactivate multi-tenant agent profiles (including per-tenant keys/numbers).
-- **Twilio & WebSocket Hardening:** `POST /api/v1/ws/twilio/twiml`, `POST /api/v1/calls/status`, and `POST /api/v1/calls/recording-status` verify `X-Twilio-Signature` via `twilio.request_validator.RequestValidator` whenever `TWILIO_VALIDATE_SIGNATURE=true`. TwiML escapes `agentId` with `xml.sax.saxutils.escape` after UUID/slug validation and embeds a short-lived HMAC-SHA256 `?token=` for `WS /api/v1/ws/twilio`.
-- **Rate Limits, Request Guard & CORS:** Thread-safe `TokenBucketRateLimiter` enforces both per-user and global outbound call budgets on `/api/v1/calls/initiate` and webhooks. HTTP middleware injects `X-Request-ID`, rejects oversized payloads (`413`) using `Settings.MAX_BODY_BYTES`, and enforces explicit `CORS_ALLOWED_ORIGINS` (no wildcard regex with credentials).
+  - `admin`: create, update, and deactivate agent profiles within the single deployment organization.
+- **Twilio & WebSocket Hardening:** `POST /api/v1/ws/twilio/twiml`, `POST /api/v1/calls/status`, and `POST /api/v1/calls/recording-status` verify `X-Twilio-Signature` via `twilio.request_validator.RequestValidator` whenever `TWILIO_VALIDATE_SIGNATURE=true`. TwiML escapes `agentId` with `xml.sax.saxutils.escape` after UUID/slug validation and embeds a short-lived HMAC-SHA256 `streamToken` custom start parameter for `WS /api/v1/ws/twilio`.
+- **Rate limits, request guards and CORS:** Atomic Redis/Valkey admission in production, process-local limits only for development; 429 on exhausted budgets and 503 when shared admission is unavailable.
 - **PII Redaction & Stage 1 Fixes:** A `structlog` processor applies `redact_pii` + recursive `sanitize_dict` (arbitrary nested lists/tuples) across every log event before serialization; `redact_pii(text)[:N]` redacts prior to truncation; `_SECRET_RE` covers `+/=` base64 tokens and `gsk_`/`AC`/`SK`/`dg_` prefixes; `sanitize_input_text` rejects `0x00`, `0x7f`, C1 controls (`0x80-0x9f`), and Unicode bidi overrides, using bounds from `Settings`.
-- **Consent, Indian Calling Hours & DNC:** Call greetings state bilingual recording consent (`"This call may be recorded for quality purposes..."` / `"यह कॉल गुणवत्ता के लिए रिकॉर्ड की जा सकती है..."`). `CALLING_HOURS_START_IST`/`END_IST` (09:00–21:00 IST) guard outbound dialing when `ENFORCE_CALLING_HOURS=true`. `DNCEntry` blocks pre-dial initiation (`409`) and auto-enrolls opt-out callers (`"stop calling"` / `"कॉल मत करो"`).
+- **Contact consent, calling hours & recording:** Programmatic outbound calls explicitly set recording off. A greeting is not consent. DNC and open human-review holds block outbound dialing; unresolved registry access fails closed. Calling-hour limits are a separate opt-in control. See [verification boundaries](voice-verification.md).
 - **Signed Recording URLs:** Raw Twilio `RecordingUrl` values are never exposed on `/calls` or `/dashboard/stats`; responses return HMAC-SHA256 signed `/api/v1/recordings/{call_id}?expires=...&sig=...` URLs verified by the proxy playback endpoint.
 
 ### 4.2 Voice Pipeline, Senior Features & Telemetry
 - **Deepgram 8s Watchdog & Single-Path Routing:** When Deepgram is healthy, buffered VAD skips duplicate turn dispatch; if audio flows for `>8.0s` without Deepgram events, the watchdog closes the stalled stream and falls back transparently to batch STT.
 - **Loan-Amount Confirmation, Callback Booking & Warm Transfer:** Loan extractor ignores times/durations (`"2 pm"`, `"10 minutes"`), stages `loan_amount_pending_confirm`, prompts `"Did you say 5 lakh?"`, confirms on affirmative turn, and persists to `Lead` and `Call`. Callback requests persist to `CallbackBooking`. On `ESCALATE`, `trigger_warm_transfer()` updates the Twilio call via `<Dial>` to `agent.escalation_number` / `WARM_TRANSFER_NUMBER` (or simulates in offline mode) and records `transfer_status`.
-- **Transcript-Verified Summary & Multi-Tenant Agents:** `verify_summary_against_transcript()` checks numeric amounts and claims in post-call summaries against actual `CallTurn` transcripts (`summary_verified`, `ungrounded_claims`). `Agent` profiles support `tenant_id`, `phone_number`, `escalation_number`, `api_key_hash`, `greeting_en`, and `greeting_hi`.
-- **Per-Turn Observability & Simulator:** Every turn emits OpenTelemetry spans (`voice.turn`, `voice.stt`, `voice.llm`, `voice.tts`, `voice.playback`) and Prometheus histograms (`stt_ms`, `llm_ms`, `tts_ms`, `playback_ms`, `barge_in_stop_ms`). `simulator/` runs multi-call E2E sessions over real `WS /api/v1/ws/twilio?token=...` using 8 kHz G.711 μ-law audio frames.
+- **Transcript-Verified Summary & Deployment-Scoped Agent Profiles:** `verify_summary_against_transcript()` checks numeric amounts and claims in post-call summaries against actual `CallTurn` transcripts (`summary_verified`, `ungrounded_claims`). `Agent` profiles support `tenant_id`, `phone_number`, `escalation_number`, `api_key_hash`, `greeting_en`, and `greeting_hi`.
+- **Per-Turn Observability & Simulator:** Every turn emits OpenTelemetry spans (`voice.turn`, `voice.stt`, `voice.llm`, `voice.tts`, `voice.playback`) and Prometheus histograms (`stt_ms`, `llm_ms`, `tts_ms`, `playback_ms`, `barge_in_stop_ms`). `simulator/` runs multi-call E2E sessions over real `WS /api/v1/ws/twilio` using 8 kHz G.711 μ-law audio frames.
 - **Data Layer & Host Ports:** Cross-dialect SQLAlchemy `Uuid` + Alembic migrations support both PostgreSQL (`asyncpg`) and SQLite (`aiosqlite`). Docker Compose maps `${VOICE_HOST_PORT:-18081}:8080` and `${FRONTEND_HOST_PORT:-13000}:3000` to avoid occupied host ports (`3000`, `8080`, `5432`, `6379`).
 
 ---
@@ -101,7 +101,7 @@ Twilio / Offline Simulator ──► WS /api/v1/ws/twilio?token=<HMAC-SHA256>
 ## 6. Known Risks & Limitations
 - Live Groq, Deepgram, and Twilio PSTN benchmarks remain `BLOCKED_AWAITING_CREDENTIALS` until live keys are supplied; offline deterministic adapters and the WebSocket audio simulator validate all orchestration, security, and streaming paths locally.
 - Edge TTS requires outbound network and `ffmpeg` in live mode; local/CI tests use the offline 8 kHz μ-law synthesizer (`TTS_PROVIDER=offline`).
-- In-memory token-bucket rate limiting resets on process restart; multi-replica production deployments should back buckets with Redis Lua scripts.
+- Shared-store high availability and cross-region performance are unverified; production requires the shared Redis/Valkey path.
 - **Offline intent path was the keyword classifier until the 2026-11-30 switch to a learned model.** The keyword classifier now serves as the evaluation baseline. Earlier measurements below still describe it. On a pre-registered English test set (79 items, synthetic), the two defects were fixed: a refusal of interest and a loan of 10 lakh or more. Paired macro-F1 gain +0.187 (95% CI +0.125 to +0.253), no regressions. On a second pre-registered set (test3, 80 items), dev-tuned phrases for angry, callback, confused and spam gave +0.017 macro-F1 (paired CI 0.000 to 0.054). Those four classes stayed at 1 to 3 of 10 correct: phrase lists do not generalise to new wording. Hinglish callers use the English lexicon, because the app passes only 'en' or 'hi'. Confidence is fixed per intent and not calibrated.
 - **Confidence is not calibrated.** The offline path emits seven fixed values (0.72–0.92), one per rule. No calibration curve has been measured.
 - **The held-out set is no longer a clean test set.** `intent_heldout_300.jsonl` is template-generated by the same author as the rules, and its per-class results have been inspected. Any tuning now needs a new dev split and a fresh test split.

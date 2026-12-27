@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import struct
 import time
 import uuid
 from typing import Any, ClassVar
@@ -13,18 +12,8 @@ from simulator.audio_codec import decode_speech_pcm16, encode_speech_mulaw
 from .intent_model import classify_with_confidence
 
 
-def _pcm_rms(pcm_bytes: bytes) -> float:
-    if len(pcm_bytes) < 2:
-        return 0.0
-    n = len(pcm_bytes) // 2
-    samples = struct.unpack(f"<{n}h", pcm_bytes[: n * 2])
-    if not samples:
-        return 0.0
-    return float((sum(s * s for s in samples) / n) ** 0.5)
-
-
 class OfflineSTT:
-    """Deterministic offline STT decoding FSK speech frames or non-silent tones."""
+    """Simulator codec only. Unknown acoustic input never implies genuine speech."""
 
     @classmethod
     async def transcribe(
@@ -44,14 +33,6 @@ class OfflineSTT:
                 "latency_ms": max(1, int((time.monotonic() - start) * 1000)),
             }
 
-        rms = _pcm_rms(audio_bytes)
-        if rms > 100.0:
-            return {
-                "transcript": "Hello, I am calling about a loan.",
-                "language": hint_language or "en",
-                "confidence": 0.75,
-                "latency_ms": max(1, int((time.monotonic() - start) * 1000)),
-            }
         return {
             "transcript": "",
             "language": hint_language or "en",
@@ -105,12 +86,13 @@ class OfflineLLM:
         ) or any(p in cleaned for p in ("कॉल मत करो", "नंबर हटाओ", "मत करो कॉल")):
             intent = "not_interested"
             confidence = 0.96
+            # This adapter cannot persist consent; only the orchestrator can acknowledge it.
             say = (
-                "क्षमा करें, मैं आपका नंबर डू-नॉट-कॉल सूची में जोड़ रही हूँ। धन्यवाद।"
+                "कृपया अपनी कॉल प्राथमिकता स्पष्ट करें।"
                 if is_hi
-                else "Understood, I have added your number to our do-not-call list. Goodbye."
+                else "Please clarify your calling preference."
             )
-            action = "thank_and_end"
+            action = "continue"
         elif pending_amount and not cls._is_confirmation_reply(lower, cleaned):
             say = (
                 f"क्या आपने {pending_amount} रुपये कहा? कृपया हाँ या नहीं बोलें।"

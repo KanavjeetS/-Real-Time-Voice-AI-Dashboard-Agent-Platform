@@ -1,0 +1,184 @@
+[
+  {
+    "id": "e01-en-us",
+    "lang": "en",
+    "sha256": "8ba65e16d22444fa2d630bc9e4d386211da3d0bec87c0eb4a429bf5a8fd9e489",
+    "samples": 24247,
+    "pcm": "e01-en-us.pcm"
+  },
+  {
+    "id": "e01-en-gb",
+    "lang": "en",
+    "sha256": "160486787252828f75a1f140efedfc99ce6cfc661990579b37f0b2cecce05543",
+    "samples": 23528,
+    "pcm": "e01-en-gb.pcm"
+  },
+  {
+    "id": "e01-en-gb-scotland",
+    "lang": "en",
+    "sha256": "921da34f23e71f0d3db617c842d142108d3b739fc2e82e1291b4e2a861f449ff",
+    "samples": 22867,
+    "pcm": "e01-en-gb-scotland.pcm"
+  },
+  {
+    "id": "e02-en-us",
+    "lang": "en",
+    "sha256": "1644cd5fba7c07e6b532891f37fb865ec6a891166903cb327c6fe1e69b7989e9",
+    "samples": 22346,
+    "pcm": "e02-en-us.pcm"
+  },
+  {
+    "id": "e02-en-gb",
+    "lang": "en",
+    "sha256": "2728cd20ca323708d6af865f1b1c798863a6f9f126f45be707000558b66b87b3",
+    "samples": 21606,
+    "pcm": "e02-en-gb.pcm"
+  },
+  {
+    "id": "e02-en-gb-scotland",
+    "lang": "en",
+    "sha256": "c7631b0a544af45e62572a649ca279915884fd0f16498bcdeab7a23486b02cdb",
+    "samples": 21602,
+    "pcm": "e02-en-gb-scotland.pcm"
+  },
+  {
+    "id": "e03-en-us",
+    "lang": "en",
+    "sha256": "4c3b7dc6921821dbabec1cd80e8a533d29ad7ec01732539ecc046b94b81d5aff",
+    "samples": 26167,
+    "pcm": "e03-en-us.pcm"
+  },
+  {
+    "id": "e03-en-gb",
+    "lang": "en",
+    "sha256": "16cccc9f4a8b6509172f69b049a5b4108251acebfdb25cccad78aaffaf370e7a",
+    "samples": 26414,
+    "pcm": "e03-en-gb.pcm"
+  },
+  {
+    "id": "e03-en-gb-scotland",
+    "lang": "en",
+    "sha256": "0b0e41d268ccc175ebc0275e756d589055485124cc33775bef180b1daa4d3784",
+    "samples": 25376,
+    "pcm": "e03-en-gb-scotland.pcm"
+  },
+  {
+    "id": "e04-en-us",
+    "lang": "en",
+    "sha256": "521efe452479aa6b4cdf594c8eca8bb4b28bd51cd1770f8c06bd71646e517a29",
+    "samples": 25106,
+    "pcm": "e04-en-us.pcm"
+  },
+  {
+    "id": "e04-en-gb",
+    "lang": "en",
+    "sha256": "56bc631d8bdc5b09614f81798386061394cb3a6c1e23f71579e50b0d395284ad",
+    "samples": 24830,
+    "pcm": "e04-en-gb.pcm"
+  },
+  {
+    "id": "e04-en-gb-scotland",
+    "lang": "en",
+    "sha256": "0d3b14ae3e5305f4acf7023da331945c99e2ba9a27bc6b705b63657578cb83be",
+    "samples": 24116,
+    "pcm": "e04-en-gb-scotland.pcm"
+  },
+  {
+    "id": "e05-en-us",
+    "lang": "en",
+    "sha256": "5d8ef7f2b5723242799d52b6c66c983461b4ffd5b62a6c89d61fbc8d2d4f859a",
+    "samples": 17922,
+    "pcm": "e05-en-us.pcm"
+  },
+  {
+    "id": "e05-en-gb",
+    "lang": "en",
+    "sha256": "6a72b329741a821aa166735a13c2840b504148c76581995d8b8e32710900f5cd",
+    "samples": 18187,
+    "pcm": "e05-en-gb.pcm"
+  },
+  {
+    "id": "e05-en-gb-scotland",
+    "lang": "en",
+    "sha256": "96903d04e24416040ac26af4835628d3d286cebab89bc0d9121096949c8737d4",
+    "samples": 17803,
+    "pcm": "e05-en-gb-scotland.pcm"
+  },
+  {
+    "id": "e06-en-us",
+    "lang": "en",
+    "sha256": "17a0ae4c9a347b1484771365c1dc71e2c7a21e59abff600670061cd68137379d",
+    "samples": 20919,
+    "pcm": "e06-en-us.pcm"
+  },
+  {
+    "id": "e06-en-gb",
+    "lang": "en",
+    "sha256": "1e14cd5ce4db8295a94aab17300f949862a0ee6bfa34a83ea9ae2adc9840fcc4",
+    "samples": 21564,
+    "pcm": "e06-en-gb.pcm"
+  },
+  {
+    "id": "e06-en-gb-scotland",
+    "lang": "en",
+    "sha256": "8acac673265b1a53a5273a7b1bd144403a6d48c5fe64892fc5765aeaaeefa4e5",
+    "samples": 20646,
+    "pcm": "e06-en-gb-scotland.pcm"
+  },
+  {
+    "id": "h01-hi",
+    "lang": "hi",
+    "sha256": "31d5a5c2999eb5cfef96d5d739d6311fc1267e0f3aa166c7ec6edc999f82556f",
+    "samples": 24893,
+    "pcm": "h01-hi.pcm"
+  },
+  {
+    "id": "h02-hi",
+    "lang": "hi",
+    "sha256": "0842ee3835050c84f14c76f58bdc87e86ca373fbf7007ccd889cf8ac243a6b90",
+    "samples": 24496,
+    "pcm": "h02-hi.pcm"
+  },
+  {
+    "id": "h03-hi",
+    "lang": "hi",
+    "sha256": "677796162ec3e5cc103d28e40b8173af41ae6350ba9eadc019ad68462f424939",
+    "samples": 25895,
+    "pcm": "h03-hi.pcm"
+  },
+  {
+    "id": "h04-hi",
+    "lang": "hi",
+    "sha256": "5256defacb05b2f879b81ca0030f07b1d0a6e81884a0b23fd3c59fdcbe88d241",
+    "samples": 28527,
+    "pcm": "h04-hi.pcm"
+  },
+  {
+    "id": "h05-hi",
+    "lang": "hi",
+    "sha256": "c1beb1e6232c2a23f803a2459c40cd61b7a2022e5006476977843e4874d6c585",
+    "samples": 22393,
+    "pcm": "h05-hi.pcm"
+  },
+  {
+    "id": "h06-hi",
+    "lang": "hi",
+    "sha256": "e3406b167401f9fb5a646bc13f9dcf830ff269eb19561f6f9439a4e5617d6bf7",
+    "samples": 25845,
+    "pcm": "h06-hi.pcm"
+  },
+  {
+    "id": "c01",
+    "lang": "en",
+    "sha256": "f85f2c34eb2843d2aa5951ee6e8e76985655b2e3ae2cbdd76bdfd654ecf19997",
+    "samples": 8000,
+    "pcm": "c01.pcm"
+  },
+  {
+    "id": "c02",
+    "lang": "en",
+    "sha256": "aedbaaa230e03521ca986dc12ed33e2d6bd6c6f95e98b677ceabdd29abe8532f",
+    "samples": 8000,
+    "pcm": "c02.pcm"
+  }
+]
