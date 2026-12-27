@@ -6,8 +6,8 @@
 export const OPENAPI_METADATA = {
   title: "AI Calling Agent API",
   version: "1.0.0",
-  pathCount: 29,
-  schemaCount: 15,
+  pathCount: 31,
+  schemaCount: 16,
 } as const;
 
 export const OPENAPI_PATHS = [
@@ -25,6 +25,8 @@ export const OPENAPI_PATHS = [
   "/api/v1/calls/{call_id}/callbacks",
   "/api/v1/calls/{call_id}/transfer",
   "/api/v1/calls/{call_id}/turns",
+  "/api/v1/contact-reviews",
+  "/api/v1/contact-reviews/{review_id}/release",
   "/api/v1/crm/leads",
   "/api/v1/dashboard/stats",
   "/api/v1/debug/llm-test",
@@ -142,6 +144,11 @@ export interface MeResponse {
   "role": string;
   "tenant_id": string;
   "auth_method": string;
+}
+
+/** Reference to a separately adjudicated case; never paste caller conversations here. */
+export interface ReviewRelease {
+  "evidence_ref": string;
 }
 
 /** Configuration for launching an offline simulator run. */
