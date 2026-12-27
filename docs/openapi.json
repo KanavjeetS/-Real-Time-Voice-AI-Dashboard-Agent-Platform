@@ -190,7 +190,7 @@
           "Calls"
         ],
         "summary": "Initiate Call",
-        "description": "Trigger an outbound call (enforces RBAC, rate limits, DNC, and IST calling hours).",
+        "description": "Consume a verified one-shot permission and initiate an offline-only synthetic call.",
         "operationId": "initiate_call_api_v1_calls_initiate_post",
         "parameters": [
           {
@@ -994,7 +994,7 @@
           "DNC"
         ],
         "summary": "Delete Dnc Entry",
-        "description": "Remove a phone number from the DNC registry.",
+        "description": "Compatibility endpoint: permanent DNC cannot be removed.",
         "operationId": "delete_dnc_entry_api_v1_dnc__phone_number__delete",
         "parameters": [
           {
@@ -1166,7 +1166,7 @@
           "DNC"
         ],
         "summary": "Release Contact Review",
-        "description": "Admin only. This does not remove permanent DNC or release any other review.",
+        "description": "Named admin only. This cannot restore a permission or remove permanent DNC.",
         "operationId": "release_contact_review_api_v1_contact_reviews__review_id__release_post",
         "parameters": [
           {
@@ -1233,6 +1233,459 @@
                     "type": "boolean"
                   },
                   "title": "Response Release Contact Review Api V1 Contact Reviews  Review Id  Release Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contact-permissions": {
+      "post": {
+        "tags": [
+          "DNC"
+        ],
+        "summary": "Approve Contact Permission",
+        "description": "Named admin approval of a separate affirmative one-shot receipt.",
+        "operationId": "approve_contact_permission_api_v1_contact_permissions_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPermissionApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Approve Contact Permission Api V1 Contact Permissions Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contact-permissions/status": {
+      "post": {
+        "tags": [
+          "DNC"
+        ],
+        "summary": "Get Contact Permission Status",
+        "description": "Inspect masked contact state; POST avoids raw phone data in URL logs.",
+        "operationId": "get_contact_permission_status_api_v1_contact_permissions_status_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPermissionStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Get Contact Permission Status Api V1 Contact Permissions Status Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contact-permissions/reconcile-session": {
+      "post": {
+        "tags": [
+          "DNC"
+        ],
+        "summary": "Reconcile Contact Session",
+        "description": "Reconcile a crashed session using a distinct verified closure receipt; no grant.",
+        "operationId": "reconcile_contact_session_api_v1_contact_permissions_reconcile_session_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPermissionApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "title": "Response Reconcile Contact Session Api V1 Contact Permissions Reconcile Session Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contact-permissions/{permission_id}/revoke": {
+      "post": {
+        "tags": [
+          "DNC"
+        ],
+        "summary": "Revoke Contact Permission",
+        "description": "Revoke a grant; never remove its audit history or permanent DNC.",
+        "operationId": "revoke_contact_permission_api_v1_contact_permissions__permission_id__revoke_post",
+        "parameters": [
+          {
+            "name": "permission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Permission Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPermissionRevocation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Revoke Contact Permission Api V1 Contact Permissions  Permission Id  Revoke Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contact-permissions/{permission_id}": {
+      "get": {
+        "tags": [
+          "DNC"
+        ],
+        "summary": "Get Contact Permission",
+        "description": "Masked, attributed, immutable grant audit; never returns the signed receipt.",
+        "operationId": "get_contact_permission_api_v1_contact_permissions__permission_id__get",
+        "parameters": [
+          {
+            "name": "permission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Permission Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Get Contact Permission Api V1 Contact Permissions  Permission Id  Get"
                 }
               }
             }
@@ -2795,6 +3248,58 @@
         "title": "CallbackCreateRequest",
         "description": "Payload for explicitly booking a callback slot for a call/lead."
       },
+      "ContactPermissionApproval": {
+        "properties": {
+          "receipt": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 64,
+            "format": "password",
+            "title": "Receipt",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "receipt"
+        ],
+        "title": "ContactPermissionApproval",
+        "description": "Externally verified and signed receipt; no operator-created checkbox consent."
+      },
+      "ContactPermissionRevocation": {
+        "properties": {
+          "evidence_ref": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_./:-]+$",
+            "title": "Evidence Ref"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_ref"
+        ],
+        "title": "ContactPermissionRevocation"
+      },
+      "ContactPermissionStatus": {
+        "properties": {
+          "phone_number": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 4,
+            "title": "Phone Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phone_number"
+        ],
+        "title": "ContactPermissionStatus"
+      },
       "DNCAddRequest": {
         "properties": {
           "phone_number": {
@@ -2861,6 +3366,24 @@
               }
             ],
             "title": "Lead Name"
+          },
+          "permission_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permission Id"
+          },
+          "purpose": {
+            "type": "string",
+            "const": "loan_followup",
+            "title": "Purpose",
+            "default": "loan_followup"
           }
         },
         "additionalProperties": false,

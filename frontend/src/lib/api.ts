@@ -6,10 +6,14 @@ import type {
   CallbackCreateRequest,
   CallRecord,
   CallTurn,
+  ContactPermissionApproval,
+  ContactPermissionAudit,
+  ContactPermissionStatus,
   DashboardStats,
   DNCAddRequest,
   DncEntry,
   HealthInfo,
+  InitiatedCall,
   InitiateCallRequest,
   LatencyStats,
   LoginRequest,
@@ -86,6 +90,7 @@ export interface RequestOptions {
   body?: unknown;
   timeoutMs?: number;
   signal?: AbortSignal;
+  sensitive?: boolean;
 }
 
 export interface VoiceApiClientOptions {
@@ -212,6 +217,9 @@ export class VoiceApiClient {
         if (res.status === 401 && path !== "/api/v1/auth/login" && this.onUnauthorized) {
           this.onUnauthorized();
         }
+        if (options.sensitive) {
+          throw new ApiError(res.status, `Request rejected (HTTP ${res.status}).`);
+        }
         const { message, detail } = parseErrorBody(rawText, res.status);
         throw new ApiError(res.status, message, detail);
       }
@@ -222,7 +230,7 @@ export class VoiceApiClient {
       try {
         return JSON.parse(rawText) as T;
       } catch {
-        throw new ApiError(res.status, "Invalid JSON response from API", rawText);
+        throw new ApiError(res.status, "Invalid JSON response from API", options.sensitive ? undefined : rawText);
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -233,7 +241,7 @@ export class VoiceApiClient {
       }
       throw new ApiError(
         0,
-        err instanceof Error ? err.message : "Network request failed"
+        options.sensitive ? "Network request failed" : err instanceof Error ? err.message : "Network request failed"
       );
     } finally {
       clearTimeout(timer);
@@ -325,13 +333,34 @@ export class VoiceApiClient {
     );
   }
 
-  initiateCall(
-    payload: InitiateCallRequest
-  ): Promise<{ call_sid: string; status: string; to: string; mode?: string }> {
-    return this.request<{ call_sid: string; status: string; to: string; mode?: string }>(
-      "/api/v1/calls/initiate",
-      { method: "POST", body: payload }
-    );
+  initiateCall(payload: InitiateCallRequest): Promise<InitiatedCall> {
+    return this.request<InitiatedCall>("/api/v1/calls/initiate", {
+      method: "POST", body: payload, sensitive: true,
+    });
+  }
+
+  approveContactPermission(receipt: string): Promise<ContactPermissionApproval> {
+    return this.request<ContactPermissionApproval>("/api/v1/contact-permissions", {
+      method: "POST", body: { receipt }, sensitive: true,
+    });
+  }
+
+  getContactPermissionStatus(phoneNumber: string): Promise<ContactPermissionStatus> {
+    return this.request<ContactPermissionStatus>("/api/v1/contact-permissions/status", {
+      method: "POST", body: { phone_number: phoneNumber }, sensitive: true,
+    });
+  }
+
+  getContactPermissionAudit(permissionId: string): Promise<ContactPermissionAudit> {
+    return this.request<ContactPermissionAudit>(`/api/v1/contact-permissions/${encodeURIComponent(permissionId)}`, {
+      sensitive: true,
+    });
+  }
+
+  revokeContactPermission(permissionId: string, evidenceRef: string): Promise<{ revoked: boolean }> {
+    return this.request<{ revoked: boolean }>(`/api/v1/contact-permissions/${encodeURIComponent(permissionId)}/revoke`, {
+      method: "POST", body: { evidence_ref: evidenceRef }, sensitive: true,
+    });
   }
 
   getCallTurns(callId: string): Promise<{ call_id: string; turns: CallTurn[] }> {
@@ -377,13 +406,6 @@ export class VoiceApiClient {
       method: "POST",
       body: payload,
     });
-  }
-
-  removeDnc(phoneNumber: string): Promise<{ removed: boolean; phone: string }> {
-    return this.request<{ removed: boolean; phone: string }>(
-      `/api/v1/dnc/${encodeURIComponent(phoneNumber)}`,
-      { method: "DELETE" }
-    );
   }
 
   getLatency(): Promise<LatencyStats> {

@@ -1,4 +1,4 @@
-# Operational Runbook — `bilingual-voice-agent`
+# Operational Runbook (synthetic-only candidate) — `bilingual-voice-agent`
 
 Incident response and operational verification guide for the Bilingual Voice Agent platform (API default host port `18081`, Dashboard `13000`).
 
@@ -24,7 +24,7 @@ docker compose exec api alembic current
 docker compose exec redis redis-cli -a "${REDIS_PASSWORD:-vahanai-local-redis-pass}" ping
 ```
 
-**Existing or unversioned database:** Stop dials and quiesce all workers. Take an encrypted backup including DNC and review decisions; verify restoration into an isolated database. Inspect both the actual schema and `alembic current`; rehearse `alembic upgrade head` on the restored copy before any real rollout. Migration 0002 can adopt the exact known precreated review schema and preserves every existing hold. Older decisions may have a missing source turn: leave that unknown, do not release them automatically. If the initial schema or revision history is incomplete or mismatched, stop and obtain a reviewed data-preserving migration; do not stamp a guessed revision, delete volumes or discard the registry. Application rollback must keep the migrated ledger and block dialing until the old version can enforce outstanding holds.
+**Existing or unversioned database:** Stop dials and quiesce all workers. Take an encrypted backup including DNC and review decisions; verify restoration into an isolated database. Inspect both the actual schema and `alembic current`; rehearse `alembic upgrade head` on the restored copy before any real rollout. Migration 0002 preserves known review holds; 0003 creates/adopts the exact contact-permission, attempt and signed-closure schema. Neither grants permission to preexisting contacts. Older decisions may have a missing source turn: leave that unknown, do not release them automatically. If the initial schema or revision history is incomplete or mismatched, stop and obtain a reviewed data-preserving migration; do not stamp a guessed revision, delete volumes or discard the registry. Application rollback must preserve all migrated ledgers and keep dialing disabled. Before any database restore remove the verifier key on every worker; rotate it before resuming separately approved synthetic tests and reconcile against the external authoritative evidence. Restoring an old snapshot under the same key could resurrect a spent grant; it is not safe.
 
 ---
 
@@ -45,11 +45,11 @@ docker compose exec redis redis-cli -a "${REDIS_PASSWORD:-vahanai-local-redis-pa
 2. **Inspect HTTP status code on `/calls/initiate`:**
    - `401` / `403`: Missing/expired JWT or insufficient RBAC role (`operator` or `admin` required). Re-authenticate via `POST /api/v1/auth/login`.
    - `403` (IST Calling Hours): `ENFORCE_CALLING_HOURS=true` outside `CALLING_HOURS_START_IST..END_IST` (`09:00–21:00 IST`).
-   - `409`: Target number is on the Do-Not-Call registry (`dnc_entries`). Verify via `GET /api/v1/dnc`.
+   - `409`: Permanent DNC, open review, unmatched/expired/revoked/consumed permission, or active/unreconciled contact. Inspect masked status and the grant audit. A review release or callback never grants permission.
    - `429`: Per-user or global `TokenBucketRateLimiter` tripped. Check `Retry-After` header and `vahanai_rate_limit_dropped_total`.
-   - `503`: `TWILIO_MODE=live` without `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`. Switch to `TWILIO_MODE=offline` for local testing or configure Twilio credentials.
+   - `503`: Live provider deliberately disabled, or verifier / database / shared quota unavailable. Do not add carrier credentials. Use offline simulation; verify `contact_permission_ready` separately from general liveness.
 3. **Check WebSocket & Twilio Signature failures (`403` / WS close `1008`):**
-   - Confirm `TWILIO_WEBHOOK_BASE_URL` matches the exact public HTTPS URL (e.g., ngrok or Railway domain) with **no trailing slash**, because `X-Twilio-Signature` is computed over the full URL.
+   - For local synthetic protocol, verify the signed webhook origin matches the exact configured URL and use no public carrier tunnel. `X-Twilio-Signature` is computed over the full URL.
    - Confirm `WS /api/v1/ws/twilio` receives a fresh `start.customParameters.streamToken` (`STREAM_TOKEN_TTL_SECONDS=300`) signed with the same `SECRET_KEY` across all replicas.
 4. **Verify offline smoke path (isolates external provider issues from platform issues):**
    ```bash

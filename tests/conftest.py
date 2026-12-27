@@ -44,6 +44,7 @@ async def _isolated_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(settings, "STT_PROVIDER", "offline")
     monkeypatch.setattr(settings, "TTS_PROVIDER", "offline")
     monkeypatch.setattr(settings, "TWILIO_MODE", "offline")
+    monkeypatch.setattr(settings, "CONTACT_VERIFIER_KEY", "")
     monkeypatch.setattr(settings, "TWILIO_VALIDATE_SIGNATURE", True)
     monkeypatch.setattr(settings, "ENFORCE_CALLING_HOURS", False)
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", True)
@@ -70,3 +71,15 @@ async def _isolated_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     finally:
         await close_db()
         shutdown_tracing()
+
+
+@pytest.fixture
+def verifier_key(monkeypatch: pytest.MonkeyPatch) -> str:
+    """A distinct synthetic-only issuer; no production verifier is configured."""
+    import secrets
+
+    from app.core.config import settings
+
+    key = secrets.token_urlsafe(48)
+    monkeypatch.setattr(settings, "CONTACT_VERIFIER_KEY", key)
+    return key

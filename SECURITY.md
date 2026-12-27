@@ -7,8 +7,8 @@
    - Service-to-service callers can authenticate via `X-API-Key` (`API_KEYS`, supporting scoped `role:key` entries verified in constant time).
    - Three RBAC roles are enforced across endpoints:
      - `viewer`: read-only access to `/calls`, `/calls/{id}/turns`, `/dashboard/stats`, `/analytics/*`, `/agents`, `/dnc`, `/callbacks`, and signed recordings.
-     - `operator`: initiate outbound calls, manage DNC entries, book callbacks, trigger warm transfers, and run simulator batches.
-     - `admin`: create, update, and deactivate agent profiles within the deployment organization.
+     - `operator`: consume an approved one-shot permission for an offline dial stub; add immutable DNC, book callbacks and run synthetic batches. Live transfer is disabled.
+     - `admin`: create, update, and deactivate agent profiles within the deployment organization; only named JWT admins approve/revoke independently signed permission or reconcile a verified closed session.
    - `SECRET_KEY` (>= 16 characters) is strictly required when `APP_ENV=production`. A deterministic non-production fallback is active only in local/simulator environments and logs a startup warning.
 
 2. **Twilio Webhook Authentication, TwiML Escaping & WebSocket Tokens**
@@ -26,8 +26,8 @@
 
 5. **Signed Recording URLs & Telephony Compliance (DNC / Consent / Calling Hours)**
    - Raw Twilio `RecordingUrl` values are stored internally and never returned to API clients. `/api/v1/calls` and `/api/v1/dashboard/stats` issue short-lived HMAC-SHA256 signed URLs (`/api/v1/recordings/{call_id}?expires=...&sig=...`), verified by the proxy playback endpoint.
-   - The outbound SDK explicitly disables recording. A greeting or an operator checkbox is not proof of per-call consent. Automatic recording must remain off until independently verifiable consent, revocation, and retention controls exist. Transcripts are distinct from recordings: use synthetic data only until review of disclosure, retention and erasure.
-   - Do-Not-Call (`dnc_entries`) checks block pre-dial call initiation (`HTTP 409`) and auto-enroll callers who request opt-out (`"stop calling"` / `"कॉल मत करो"`).
+   - The new live outbound SDK path and live media/transfer are disabled entirely; recording is not offered. A greeting or an operator checkbox is not proof of per-call consent. Automatic recording must remain off until independently verifiable consent, revocation, and retention controls exist. Transcripts are distinct from recordings: use synthetic data only until review of disclosure, retention and erasure.
+   - Permanent DNC blocks pre-dial and cannot be deleted via the application. Raw opt-out detection is imperfect (see measured adverse results); a separate durable one-shot affirmative permission is required even for offline REST dispatch. Unknown, expired, replayed, revoked, wrong-scope and unresolved contact states fail closed. The external HMAC verifier must be independently operated and key-controlled; the synthetic receipt fixture does not prove a human granted consent. [Protocol](docs/contact-permissions.md).
    - Indian calling-hour guard (`CALLING_HOURS_START_IST=9` to `CALLING_HOURS_END_IST=21`) blocks out-of-window dials (`HTTP 403`) when `ENFORCE_CALLING_HOURS=true`.
 
 ## Automated Security Checks

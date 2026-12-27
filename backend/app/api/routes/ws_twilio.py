@@ -25,12 +25,17 @@ import structlog
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from simulator.audio_codec import mulaw_to_pcm16
 
+from app.conversation.contact_permission import (
+    PermissionUnavailable,
+    begin_signed_contact,
+    end_signed_contact,
+)
 from app.conversation.memory import MemoryStore
 from app.conversation.orchestrator import ConversationOrchestrator
 from app.conversation.tools import trigger_warm_transfer
 from app.core.config import settings
 from app.core.errors import CRMUnavailableError
-from app.core.security import redact_and_truncate, verify_stream_token
+from app.core.security import is_local_synthetic_peer, redact_and_truncate, verify_stream_token
 from app.observability.latency import LatencyAggregator, TurnLatency, record_barge_in_stop
 from app.observability.tracing import bind_call_context, clear_call_context
 from app.services.crm import CRMService
@@ -75,6 +80,7 @@ class CallSession:
         self.agent_id = agent_id or DEFAULT_AGENT_ID
         self.call_db_id: uuid.UUID | None = None
         self.phone_number: str = ""
+        self.contact_started: bool = False
         self.turn_index: int = 0
         self.conversation_history: list[dict[str, Any]] = []
         self.detected_language: str = "en"
@@ -122,7 +128,12 @@ async def twilio_media_stream(
     websocket: WebSocket,
 ) -> None:
     """Authenticate the first start frame inside a bounded, side-effect-free handshake."""
-    if len(_connections) >= settings.MAX_CONCURRENT_CALLS or websocket.query_params:
+    if (
+        not settings.synthetic_media_enabled
+        or not is_local_synthetic_peer(websocket.client.host if websocket.client else None)
+        or len(_connections) >= settings.MAX_CONCURRENT_CALLS
+        or websocket.query_params
+    ):
         await websocket.close(code=1008)
         return
     _connections.add(websocket)
@@ -145,7 +156,17 @@ async def twilio_media_stream(
                 pass
             finally:
                 if state["session"] is not None:
-                    await _finalize_call(state["session"])
+                    owned = state["session"]
+                    try:
+                        await _finalize_call(owned)
+                    finally:
+                        if owned.contact_started:
+                            try:
+                                await end_signed_contact(owned.phone_number, owned.call_sid)
+                            except PermissionUnavailable:
+                                log.warning(
+                                    "contact.media_close_unreconciled", call_sid=owned.call_sid
+                                )
     finally:
         _connections.discard(websocket)
         clear_call_context()
@@ -281,6 +302,15 @@ async def _handle_call(
             if (settings.db_configured or settings.is_production) and session.call_db_id is None:
                 await websocket.close(code=1013)
                 return
+            if settings.AUTH_ENABLED and phone and settings.db_configured:
+                try:
+                    session.contact_started = await begin_signed_contact(phone, call_sid)
+                except PermissionUnavailable:
+                    await websocket.close(code=1013)
+                    return
+                if not session.contact_started:
+                    await websocket.close(code=1013)
+                    return
             state["session"] = session
             bind_call_context(call_sid)
 
@@ -507,17 +537,8 @@ async def _execute_turn_pipeline(
     session.track_background_task(save_task)
 
     if orch.notify_slack and not session._slack_sent:
-        session._slack_sent = True
-        await enqueue(
-            JobType.SLACK_ALERT,
-            {
-                "call_sid": session.call_sid,
-                "phone": session.phone_number,
-                "transcript": redact_and_truncate(cleaned, 180),
-                "intent": orch.intent,
-                "language": language,
-            },
-        )
+        session._slack_sent = True  # once-per-session synthetic diagnostic only
+        log.info("turn.external_alert_suppressed", call_sid=session.call_sid)
 
     if orch.trigger_warm_transfer:
         target = session.escalation_number or settings.WARM_TRANSFER_NUMBER

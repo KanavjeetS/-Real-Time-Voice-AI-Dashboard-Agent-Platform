@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-import asyncio
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.conversation.contact_permission import (
+    PermissionDenied,
+    consume_permission,
+    require_deployment_actor,
+)
 from app.conversation.contact_review import pending_review
 from app.conversation.tools import (
     book_callback,
@@ -20,11 +24,12 @@ from app.conversation.tools import (
 )
 from app.core.admission import admit_dial, admit_webhook
 from app.core.config import settings
-from app.core.errors import DNCCheckUnavailableError, record_dependency_failure
+from app.core.errors import DNCCheckUnavailableError
 from app.core.security import (
     AuthPrincipal,
     create_stream_token,
     escape_xml_attr,
+    is_local_synthetic_peer,
     reconstruct_twilio_request_url,
     require_operator,
     require_viewer,
@@ -35,7 +40,6 @@ from app.core.security import (
 from app.services.crm import CRMService
 from app.services.providers_offline import OfflineTwilio
 from app.utils.phone import (
-    format_twilio_error,
     is_within_indian_calling_hours,
     normalize_phone_e164,
 )
@@ -52,6 +56,8 @@ class InitiateCallRequest(BaseModel):
     phone_number: str = Field(..., min_length=4, max_length=32)
     agent_id: str | None = Field(default=None, max_length=64)
     lead_name: str | None = Field(default=None, max_length=120)
+    permission_id: uuid.UUID | None = None
+    purpose: Literal["loan_followup"] = "loan_followup"
 
     @field_validator("phone_number")
     @classmethod
@@ -96,7 +102,10 @@ class WarmTransferRequest(BaseModel):
 
 
 async def _validate_twilio_webhook(request: Request, form_params: dict[str, str]) -> None:
-    await admit_webhook(request.client.host if request.client is not None else "unknown")
+    peer = request.client.host if request.client is not None else None
+    if not is_local_synthetic_peer(peer):
+        raise HTTPException(status_code=403, detail="Synthetic webhook requires loopback peer")
+    await admit_webhook(peer or "unknown")
 
     signature = request.headers.get("X-Twilio-Signature")
     req_url = reconstruct_twilio_request_url(request)
@@ -107,6 +116,8 @@ async def _validate_twilio_webhook(request: Request, form_params: dict[str, str]
             alt_url = f"{alt_url}?{request.url.query}"
         if not verify_twilio_signature(alt_url, form_params, signature):
             raise HTTPException(status_code=403, detail="Invalid Twilio signature")
+    if not settings.synthetic_media_enabled:
+        raise HTTPException(status_code=503, detail="Live media provider is disabled")
 
 
 @router.post("/calls/initiate")
@@ -114,7 +125,11 @@ async def initiate_call(
     req: InitiateCallRequest,
     principal: AuthPrincipal = Depends(require_operator),
 ) -> dict[str, Any]:
-    """Trigger an outbound call (enforces RBAC, rate limits, DNC, and IST calling hours)."""
+    """Consume a verified one-shot permission and initiate an offline-only synthetic call."""
+    try:
+        require_deployment_actor(principal)
+    except PermissionDenied as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
     await admit_dial(principal)
 
     to_number = req.phone_number
@@ -155,81 +170,40 @@ async def initiate_call(
             ),
         )
 
-    live_credentials = bool(
-        settings.TWILIO_ACCOUNT_SID.strip() and settings.TWILIO_AUTH_TOKEN.strip()
-    )
-    if settings.effective_twilio_mode == "live" and not live_credentials:
-        # TWILIO_MODE=live with missing credentials must fail fast, not call the SDK.
-        raise HTTPException(
-            status_code=503,
-            detail="Twilio credentials not configured for live mode.",
-        )
-
-    if settings.effective_twilio_mode == "offline":
-        offline_call = OfflineTwilio.create_call(
-            to=to_number,
-            from_=settings.TWILIO_PHONE_NUMBER or "+15550100100",
-            agent_id=req.agent_id,
-        )
-        log.info(
-            "call.initiated_offline",
-            call_sid=offline_call["sid"],
-            agent_id=req.agent_id,
-            actor=principal.username,
-        )
-        return {
-            "call_sid": offline_call["sid"],
-            "status": offline_call["status"],
-            "to": to_number,
-            "mode": "offline",
-        }
-
-    from twilio.base.exceptions import TwilioException, TwilioRestException
-    from twilio.rest import Client
+    if settings.effective_twilio_mode != "offline":
+        # No verified carrier/identity/rollback evidence for a live deployment.
+        # Do not instantiate a Twilio client even if credentials are present.
+        raise HTTPException(status_code=503, detail="Live outbound provider is disabled")
 
     try:
-        client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-        agent_qs = f"?agentId={req.agent_id}" if req.agent_id else ""
-        webhook_url = f"{settings.TWILIO_WEBHOOK_BASE_URL}/api/v1/ws/twilio/twiml{agent_qs}"
-
-        # The Twilio SDK is synchronous; calling it inline would stall every live media
-        # stream served by this event loop for the duration of the REST round trip.
-        call = await asyncio.to_thread(
-            client.calls.create,
-            to=to_number,
-            from_=settings.TWILIO_PHONE_NUMBER,
-            url=webhook_url,
-            method="POST",
-            # No durable, verified per-call recording consent exists in this API.
-            # Do not record first and ask later. Legacy recording retrieval is separate.
-            record=False,
-            status_callback=f"{settings.TWILIO_WEBHOOK_BASE_URL}/api/v1/calls/status",
-            status_callback_method="POST",
-        )
-
-        log.info(
-            "call.initiated",
-            call_sid=call.sid,
+        call_sid = await consume_permission(
+            permission_id=req.permission_id,
+            phone=to_number,
             agent_id=req.agent_id,
-            actor=principal.username,
+            purpose=req.purpose,
+            principal=principal,
         )
-        return {
-            "call_sid": call.sid,
-            "status": call.status,
-            "to": to_number,
-            "mode": "live",
-        }
-    except TwilioRestException as exc:
-        record_dependency_failure("twilio", "create_call")
-        log.error("call.initiate_twilio_error", code=exc.code, msg=str(exc))
-        raise HTTPException(status_code=400, detail=format_twilio_error(exc)) from exc
-    except (TwilioException, OSError) as exc:
-        record_dependency_failure("twilio", "create_call")
-        log.error("call.initiate_error", error_type=type(exc).__name__, error=str(exc))
-        raise HTTPException(
-            status_code=502,
-            detail="Failed to initiate call: Twilio could not be reached.",
-        ) from exc
+    except PermissionDenied as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+
+    offline_call = OfflineTwilio.create_call(
+        to=to_number,
+        from_=settings.TWILIO_PHONE_NUMBER or "+15550100100",
+        agent_id=req.agent_id,
+        call_sid=call_sid,
+    )
+    log.info(
+        "call.initiated_offline",
+        call_sid=offline_call["sid"],
+        agent_id=req.agent_id,
+        actor=principal.username,
+    )
+    return {
+        "call_sid": offline_call["sid"],
+        "status": offline_call["status"],
+        "to": to_number,
+        "mode": "offline",
+    }
 
 
 @router.post("/ws/twilio/twiml")
@@ -378,6 +352,8 @@ async def warm_transfer_call(
         )
 
     result = await trigger_warm_transfer(call_sid=call_sid, target_number=target_number)
+    if result.get("transfer_status") == "live_provider_disabled":
+        raise HTTPException(status_code=503, detail="Live warm transfer is disabled")
     if result.get("transfer_status") == "failed":
         raise HTTPException(status_code=502, detail="Warm transfer failed at Twilio")
     return result

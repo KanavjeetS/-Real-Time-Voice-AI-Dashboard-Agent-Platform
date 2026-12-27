@@ -23,6 +23,7 @@ from pathlib import Path
 import httpx
 import pytest
 import redis
+from tests.consent_fixture import approve
 
 from app.core.config import settings
 from app.core.security import AuthPrincipal, Role, create_access_token
@@ -53,13 +54,16 @@ def _process(
                 process.wait(timeout=3)
 
 
-async def _worker(stack: ExitStack, temp: Path, url: str, secret: str, index: int) -> str:
+async def _worker(
+    stack: ExitStack, temp: Path, url: str, secret: str, verifier: str, index: int
+) -> str:
     env = {
         "PATH": os.defpath,
         "PYTHONPATH": str(ROOT / "backend"),
         "APP_ENV": "production",
         "DEPLOYMENT_TENANT_ID": "north",
         "SECRET_KEY": secret,
+        "CONTACT_VERIFIER_KEY": verifier,
         "RATE_LIMIT_BACKEND": "redis",
         "RATE_LIMIT_NAMESPACE": "isolated-test",
         "REDIS_URL": url,
@@ -67,13 +71,14 @@ async def _worker(stack: ExitStack, temp: Path, url: str, secret: str, index: in
         "RATE_LIMIT_GLOBAL_CAPACITY": "5",
         "RATE_LIMIT_USER_REFILL_PER_SEC": "0.001",
         "RATE_LIMIT_GLOBAL_REFILL_PER_SEC": "0.001",
-        "DATABASE_URL": f"sqlite+aiosqlite:///{temp / f'worker{index}.db'}",
+        "DATABASE_URL": f"sqlite+aiosqlite:///{temp / 'shared.db'}",
         "TWILIO_MODE": "offline",
         "LLM_PROVIDER": "offline",
         "TTS_PROVIDER": "offline",
         "STT_PROVIDER": "offline",
         "OTEL_EXPORTER": "none",
         "LOG_LEVEL": "WARNING",
+        "VOICE_TEST_WORKER_INDEX": str(index),
     }
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -118,6 +123,7 @@ async def test_two_workers_share_quotas_and_fail_closed(monkeypatch: pytest.Monk
     if not binary:
         pytest.skip("native store unavailable; set VOICE_ADMISSION_SERVER (required in CI)")
     secret = secrets.token_urlsafe(48)
+    verifier = secrets.token_urlsafe(48)
     monkeypatch.setattr(settings, "SECRET_KEY", secret)
 
     def token(user: str, tenant: str) -> str:
@@ -145,7 +151,9 @@ async def test_two_workers_share_quotas_and_fail_closed(monkeypatch: pytest.Monk
                     "--save",
                     "",
                     "--appendonly",
-                    "no",
+                    "yes",
+                    "--appendfsync",
+                    "always",
                     "--dir",
                     directory,
                 ],
@@ -169,14 +177,25 @@ async def test_two_workers_share_quotas_and_fail_closed(monkeypatch: pytest.Monk
             await asyncio.sleep(0.02)
         stack.callback(inspector.close)
         assert inspector.ping()
-        endpoints = [await _worker(stack, temp, url, secret, i) for i in (0, 1)]
+        endpoints = [await _worker(stack, temp, url, secret, verifier, i) for i in (0, 1)]
         async with httpx.AsyncClient(trust_env=False, timeout=10) as client:
+            # Every quota request has a separately approved, unique synthetic target.
+            # This retains the admission test while forcing the actual dial gate.
+            permits = {
+                i: await approve(
+                    client, verifier, f"+120255501{i:02d}", deployment="north", base=endpoints[0]
+                )
+                for i in range(33)
+            }
 
             async def dial(index: int, user: str, tenant: str = "north") -> httpx.Response:
                 return await client.post(
                     endpoints[index % len(endpoints)] + "/api/v1/calls/initiate",
                     headers={"Authorization": "Bearer " + token(user, tenant)},
-                    json={"phone_number": "+12025550125"},
+                    json={
+                        "phone_number": f"+120255501{index:02d}",
+                        "permission_id": permits[index],
+                    },
                 )
 
             burst = await asyncio.gather(*(dial(i, "synthetic-user") for i in range(16)))
@@ -185,12 +204,12 @@ async def test_two_workers_share_quotas_and_fail_closed(monkeypatch: pytest.Monk
             assert all(r.json()["mode"] == "offline" for r in burst if r.status_code == 200)
             assert all(int(r.headers["retry-after"]) > 0 for r in burst if r.status_code == 429)
             # A freshly started app cannot reset the original principal's allowance.
-            endpoints.append(await _worker(stack, temp, url, secret, 2))
+            endpoints.append(await _worker(stack, temp, url, secret, verifier, 2))
             assert (await dial(2, "synthetic-user")).status_code == 429
             # Foreign organization credentials cannot consume quota or access the shared CRM.
-            assert (await dial(1, "synthetic-user", "south")).status_code == 403
-            assert (await dial(1, "second-north-user")).status_code == 200
-            other = await asyncio.gather(*(dial(i, f"other-{i}") for i in range(12)))
+            assert (await dial(31, "synthetic-user", "south")).status_code == 403
+            assert (await dial(16, "second-north-user")).status_code == 200
+            other = await asyncio.gather(*(dial(i, f"other-{i}") for i in range(17, 29)))
             assert [r.status_code for r in other].count(200) == 2
             assert [r.status_code for r in other].count(429) == 10
             keys = list(inspector.scan_iter(match="voice:{isolated-test}:admit:v1:*"))
@@ -202,12 +221,12 @@ async def test_two_workers_share_quotas_and_fail_closed(monkeypatch: pytest.Monk
                 and "synthetic-user" not in key
                 for key in keys
             )
-            assert (await dial(1, "new-denied-user")).status_code == 429
+            assert (await dial(30, "new-denied-user")).status_code == 429
             assert before == {key: inspector.get(key) for key in inspector.scan_iter()}
             # Suspend rather than destroy this disposable local process: state must survive.
             store.send_signal(signal.SIGSTOP)
             try:
-                outage = await dial(1, "new-denied-user")
+                outage = await dial(32, "new-denied-user")
                 assert outage.status_code == 503 and outage.json()["dependency"] == "admission"
                 assert int(outage.headers["retry-after"]) > 0 and "call_sid" not in outage.json()
                 ready = await client.get(endpoints[0] + "/readyz")
@@ -216,4 +235,129 @@ async def test_two_workers_share_quotas_and_fail_closed(monkeypatch: pytest.Monk
                 )
             finally:
                 store.send_signal(signal.SIGCONT)
-            assert (await dial(1, "new-denied-user")).status_code == 429  # retained quotas
+            assert (await dial(30, "new-denied-user")).status_code == 429  # retained quotas
+            # Actual process stop/restart, same private AOF and port. No live service.
+            store.terminate()
+            await asyncio.to_thread(store.wait, 6)
+            replacement = stack.enter_context(
+                _process(
+                    [
+                        binary,
+                        "--bind",
+                        "127.0.0.1",
+                        "--port",
+                        str(port),
+                        "--save",
+                        "",
+                        "--appendonly",
+                        "yes",
+                        "--appendfsync",
+                        "always",
+                        "--dir",
+                        directory,
+                    ],
+                    env={"PATH": os.defpath},
+                )
+            )
+            for _ in range(200):
+                assert replacement.poll() is None
+                try:
+                    if inspector.ping():
+                        break
+                except redis.ConnectionError:
+                    pass
+                await asyncio.sleep(0.02)
+            assert inspector.ping()
+            assert before == {key: inspector.get(key) for key in inspector.scan_iter()}
+            assert (await dial(30, "new-denied-user")).status_code == 429
+
+
+async def test_two_worker_same_grant_and_db_restart(monkeypatch: pytest.MonkeyPatch) -> None:
+    binary = (
+        os.environ.get("VOICE_ADMISSION_SERVER")
+        or shutil.which("valkey-server")
+        or shutil.which("redis-server")
+    )
+    if not binary:
+        pytest.skip("native store unavailable; set VOICE_ADMISSION_SERVER (required in CI)")
+    secret, verifier = secrets.token_urlsafe(48), secrets.token_urlsafe(48)
+    monkeypatch.setattr(settings, "SECRET_KEY", secret)
+    with tempfile.TemporaryDirectory(prefix="vconsent-") as directory, ExitStack() as stack:
+        temp = Path(directory)
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+        url = f"redis://127.0.0.1:{port}/0"
+        store = stack.enter_context(
+            _process(
+                [
+                    binary,
+                    "--bind",
+                    "127.0.0.1",
+                    "--port",
+                    str(port),
+                    "--save",
+                    "",
+                    "--appendonly",
+                    "no",
+                    "--dir",
+                    directory,
+                ],
+                env={"PATH": os.defpath},
+            )
+        )
+        inspector: redis.Redis = redis.Redis(
+            host="127.0.0.1", port=port, decode_responses=True, socket_connect_timeout=0.5
+        )
+        stack.callback(inspector.close)
+        for _ in range(200):
+            assert store.poll() is None
+            try:
+                if inspector.ping():
+                    break
+            except redis.ConnectionError:
+                pass
+            await asyncio.sleep(0.02)
+        assert inspector.ping()
+        endpoints = [await _worker(stack, temp, url, secret, verifier, i) for i in (0, 1)]
+        phone = "+12025550182"
+        async with httpx.AsyncClient(trust_env=False, timeout=15) as client:
+            grant1 = await approve(client, verifier, phone, deployment="north", base=endpoints[0])
+            grant2 = await approve(client, verifier, phone, deployment="north", base=endpoints[1])
+
+            async def dial(index: int, grant: str) -> httpx.Response:
+                actor = AuthPrincipal(
+                    f"operator-{index}", f"operator-{index}", Role.OPERATOR, "north"
+                )
+                return await client.post(
+                    endpoints[index % 2] + "/api/v1/calls/initiate",
+                    headers={"Authorization": "Bearer " + create_access_token(actor)},
+                    json={"phone_number": phone, "permission_id": grant},
+                )
+
+            replies = await asyncio.gather(
+                dial(0, grant1), dial(1, grant1), dial(2, grant2), dial(3, grant2)
+            )
+            assert sorted(r.status_code for r in replies) == [200, 409, 409, 409]
+            winner = next(r.json()["call_sid"] for r in replies if r.status_code == 200)
+            # Fresh third process reads the same persistent ledger and cannot re-use either grant.
+            new = await _worker(stack, temp, url, secret, verifier, 2)
+            actor = AuthPrincipal("fresh-worker", "fresh-worker", Role.OPERATOR, "north")
+            response = await client.post(
+                new + "/api/v1/calls/initiate",
+                headers={"Authorization": "Bearer " + create_access_token(actor)},
+                json={"phone_number": phone, "permission_id": grant1},
+            )
+            assert response.status_code == 409
+            admin = AuthPrincipal("audit", "audit", Role.ADMIN, "north")
+            for permit in (grant1, grant2):
+                audited = await client.get(
+                    new + "/api/v1/contact-permissions/" + permit,
+                    headers={"Authorization": "Bearer " + create_access_token(admin)},
+                )
+                assert audited.status_code == 200
+                audit = audited.json()
+                if audit["consumed_at"] is not None:
+                    assert audit["call_sid"] == winner
+                else:
+                    assert audit["call_sid"] is None

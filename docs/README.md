@@ -1,6 +1,6 @@
 # Documentation
 
-Technical documentation for **Bilingual Voice Agent**.
+Technical documentation for **Bilingual Voice Agent**. Current candidate: synthetic-only call paths; live carrier disabled. Read [contact permissions](contact-permissions.md) and [verification limits](voice-verification.md) first.
 
 ## Architecture, Operations & Deployment
 

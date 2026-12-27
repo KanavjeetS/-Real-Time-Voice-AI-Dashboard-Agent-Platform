@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.conversation.contact_permission import lock_contact
 from app.core.errors import DB_ERRORS, DNCCheckUnavailableError, record_dependency_failure
 from app.db import session
 from app.models.call import ContactReview
@@ -46,6 +48,9 @@ async def hold_for_review(phone: str, call_sid: str, turn_index: int) -> bool:
     key = uuid.uuid5(uuid.NAMESPACE_URL, f"voice:contact-review:{call_sid}:{turn_index}")
     try:
         async with session.AsyncSessionLocal() as db:
+            state = await lock_contact(db, phone)
+            state.last_contact_ref = "review:" + str(key)
+            state.last_contact_at = int(time.time())
             db.add(ContactReview(id=key, phone=phone, call_sid=call_sid, turn_index=turn_index))
             try:
                 await db.commit()
@@ -91,6 +96,10 @@ async def release_review(key: uuid.UUID, reviewer: str, evidence_ref: str) -> bo
         raise _unavailable("resolve")
     try:
         async with session.AsyncSessionLocal() as db:
+            review = await db.get(ContactReview, key)
+            if review is None:
+                return False
+            await lock_contact(db, review.phone)
             result = await db.scalar(
                 update(ContactReview)
                 .where(ContactReview.id == key, ContactReview.resolved_at.is_(None))

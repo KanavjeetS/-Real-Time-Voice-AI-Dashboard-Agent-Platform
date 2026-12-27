@@ -1,4 +1,4 @@
-# Deploy the voice API (FastAPI + WebSockets) on Railway — required for Twilio calls.
+# Private staging architecture only; live telephone calls are disabled in this candidate.
 # Dashboard goes on Vercel; see docs/VERCEL_DEPLOY.md
 
 [build]

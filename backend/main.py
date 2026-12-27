@@ -70,11 +70,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stt_provider=settings.effective_stt_provider,
     )
     await init_db()
-    if settings.STARTUP_WARM_MODELS:
+    if settings.STARTUP_WARM_MODELS and settings.synthetic_media_enabled:
         from app.services.tts import TTSService
 
         await TTSService.warm_up()
         log.info("vahanai.models_warmed")
+    elif settings.STARTUP_WARM_MODELS:
+        log.warning("vahanai.external_provider_warmup_disabled")
     yield
     log.info("vahanai.shutdown")
     await close_db()

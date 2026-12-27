@@ -345,13 +345,11 @@ async def run_simulation_batch(
     from app.core.security import create_stream_token
     from app.observability.latency import LatencyAggregator
 
-    if offline_providers and ws_url is None:
-        if not settings.GROQ_API_KEY.strip():
-            settings.LLM_PROVIDER = "offline"
-            settings.STT_PROVIDER = "offline"
-        if settings.TTS_PROVIDER in ("auto", "edge") and not settings.is_production:
-            settings.TTS_PROVIDER = "offline"
+    if not offline_providers or not settings.synthetic_media_enabled:
+        raise RuntimeError("Synthetic simulator requires offline telephony, STT, LLM and TTS")
 
+    if not 1 <= num_calls <= 100:
+        raise ValueError("Synthetic batch requires 1-100 distinct reserved test targets")
     started = time.monotonic()
     scenarios = default_scenarios(count=num_calls, seed=seed)
 
@@ -394,18 +392,16 @@ async def run_simulation_batch(
     sem = asyncio.Semaphore(max(1, concurrency))
     LatencyAggregator.clear()
 
-    async def _run_one(sc: SimulatedScenario) -> SimulatedCallResult:
+    async def _run_one(index: int, sc: SimulatedScenario) -> SimulatedCallResult:
         async with sem:
             call_sid = f"SIM-{uuid.uuid4().hex[:16]}"
-            token = create_stream_token(
-                call_sid=call_sid, phone_number=f"+120255501{int(call_sid[4:], 16) % 100:02d}"
-            )
+            token = create_stream_token(call_sid=call_sid, phone_number=f"+120255501{index:02d}")
             return await run_single_ws_call(
                 target_ws_url, sc, stream_token=token, call_sid=call_sid
             )
 
     try:
-        results = await asyncio.gather(*(_run_one(s) for s in scenarios))
+        results = await asyncio.gather(*(_run_one(i, s) for i, s in enumerate(scenarios)))
     finally:
         if uvicorn_server is not None:
             uvicorn_server.should_exit = True

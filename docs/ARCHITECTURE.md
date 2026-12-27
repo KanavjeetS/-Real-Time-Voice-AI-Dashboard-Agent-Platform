@@ -1,5 +1,7 @@
 # Technical Architecture
 
+> Conceptual design and historical architecture. The current candidate runs only synthetic/local call paths; live telephone creation, media and transfer are disabled. For current authorization and evidence, see [contact permission](contact-permissions.md) and [verification](voice-verification.md).
+
 **AI Calling Agent** — Production voice AI platform for outbound telephony, bilingual conversation, and CRM analytics.
 
 | Document | Audience |

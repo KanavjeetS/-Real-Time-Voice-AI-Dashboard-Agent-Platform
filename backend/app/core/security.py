@@ -112,6 +112,8 @@ _SENSITIVE_KEYS = frozenset(
         "from",
         "from_",
         "recording_url",
+        "receipt",
+        "contact_verifier_key",
         "sig",
     }
 )
@@ -214,6 +216,22 @@ def validate_agent_id(agent_id: str) -> str:
     if not _SAFE_AGENT_ID_RE.match(cleaned):
         raise ValueError("Invalid agent_id format")
     return cleaned
+
+
+def is_local_synthetic_peer(host: str | None) -> bool:
+    """Require a loopback connection for the synthetic media protocol.
+
+    This supplements, not replaces, private-network ingress controls: do not
+    proxy a public provider through a loopback reverse proxy.
+    """
+    import ipaddress
+
+    if host == "testclient" and not settings.is_production:
+        return True  # Starlette in-process test transport, never a real remote socket.
+    try:
+        return ipaddress.ip_address(host or "").is_loopback
+    except ValueError:
+        return False
 
 
 def escape_xml_attr(value: str) -> str:

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
 
+from app.conversation.contact_permission import PermissionDenied, lock_contact
 from app.core.config import settings
 from app.core.errors import (
     DB_ERRORS,
@@ -16,8 +16,8 @@ from app.core.errors import (
     DNCCheckUnavailableError,
     record_dependency_failure,
 )
-from app.core.security import escape_xml_attr
 from app.services.providers_offline import OfflineTwilio
+from app.utils.phone import normalize_phone_e164
 
 log = structlog.get_logger()
 
@@ -74,7 +74,7 @@ async def is_phone_dnc(phone: str) -> bool:
     from app.models.call import DNCEntry
 
     if AsyncSessionLocal is None:
-        return False
+        raise DNCCheckUnavailableError("is_phone_dnc")
 
     try:
         async with AsyncSessionLocal() as db:
@@ -94,8 +94,10 @@ async def register_dnc_opt_out(
 ) -> dict[str, Any]:
     """Add ``phone`` to the DNC opt-out registry in DB and memory cache."""
     cleaned = (phone or "").strip()
-    if not cleaned:
-        return {"phone": "", "registered": False}
+    try:
+        cleaned = normalize_phone_e164(cleaned, settings.DEFAULT_PHONE_REGION)
+    except ValueError:
+        return {"phone": "", "registered": False, "persisted": False}
 
     record = {
         "id": str(uuid.uuid4()),
@@ -113,16 +115,18 @@ async def register_dnc_opt_out(
 
     from app.db.session import AsyncSessionLocal
 
-    if settings.db_configured and AsyncSessionLocal is not None:
+    if settings.db_configured:
         persisted = False
+    if settings.db_configured and AsyncSessionLocal is not None:
         from sqlalchemy import select
 
         from app.models.call import DNCEntry
 
         try:
             async with AsyncSessionLocal() as db:
+                await lock_contact(db, cleaned)
                 existing = await db.scalar(
-                    select(DNCEntry).where(DNCEntry.phone == cleaned).limit(1)
+                    select(DNCEntry).where(DNCEntry.phone.in_(_phone_variants(cleaned))).limit(1)
                 )
                 if existing is None:
                     entry = DNCEntry(
@@ -136,6 +140,7 @@ async def register_dnc_opt_out(
                     record["id"] = str(entry.id)
                 else:
                     record["id"] = str(existing.id)
+                    await db.commit()
             persisted = True
         except DB_ERRORS as exc:
             _log_db_failure("dnc", "register_dnc_opt_out", exc)
@@ -145,33 +150,8 @@ async def register_dnc_opt_out(
 
 
 async def remove_dnc_entry(phone: str) -> bool:
-    """Remove ``phone`` from the DNC registry."""
-    variants = _phone_variants(phone)
-    removed = False
-    for v in variants:
-        if v in _dnc_memory_cache:
-            _dnc_memory_cache.pop(v, None)
-            removed = True
-
-    from app.db.session import AsyncSessionLocal
-
-    if settings.db_configured and AsyncSessionLocal is not None:
-        from sqlalchemy import delete
-
-        from app.models.call import DNCEntry
-
-        try:
-            async with AsyncSessionLocal() as db:
-                res = await db.execute(delete(DNCEntry).where(DNCEntry.phone.in_(variants)))
-                await db.commit()
-        except DB_ERRORS as exc:
-            # The number stays blocked in the database, which is the safe direction.
-            _log_db_failure("dnc", "remove_dnc_entry", exc)
-            raise CRMUnavailableError("remove_dnc_entry", exc) from exc
-        if getattr(res, "rowcount", 0):
-            removed = True
-
-    return removed
+    """Permanent withdrawal is immutable via this application, even for admins."""
+    raise PermissionDenied("Permanent DNC cannot be removed through this application")
 
 
 async def list_dnc_entries(limit: int = 100) -> list[dict[str, Any]]:
@@ -390,43 +370,16 @@ async def trigger_warm_transfer(
     if not target_number.strip():
         return {"call_sid": call_sid, "transfer_status": "skipped_no_target", "escalated_to": None}
 
-    safe_target = escape_xml_attr(target_number.strip())
-    twiml = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        "<Response>"
-        "<Say>Connecting you to a senior loan specialist now.</Say>"
-        f"<Dial>{safe_target}</Dial>"
-        "</Response>"
-    )
-
-    if settings.effective_twilio_mode == "live":
-        from twilio.base.exceptions import TwilioException
-        from twilio.rest import Client
-
-        client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-        try:
-            # The Twilio SDK is synchronous; run it off the event loop so live media
-            # streams on this worker keep flowing while the REST call is in flight.
-            await asyncio.to_thread(client.calls(call_sid).update, twiml=twiml)
-        except (TwilioException, OSError) as exc:
-            record_dependency_failure("twilio", "warm_transfer")
-            log.error(
-                "call.warm_transfer_failed",
-                call_sid=call_sid,
-                error_type=type(exc).__name__,
-                error=str(exc),
-            )
-            return {"call_sid": call_sid, "transfer_status": "failed", "escalated_to": None}
-        result: dict[str, Any] = {
+    if settings.effective_twilio_mode != "offline":
+        return {
             "call_sid": call_sid,
-            "transfer_status": "transferred",
-            "escalated_to": target_number.strip(),
+            "transfer_status": "live_provider_disabled",
+            "escalated_to": None,
         }
-    else:
-        result = OfflineTwilio.transfer_call(
-            call_sid=call_sid,
-            target_number=target_number.strip(),
-        )
+    result: dict[str, Any] = OfflineTwilio.transfer_call(
+        call_sid=call_sid,
+        target_number=target_number.strip(),
+    )
 
     from app.db.session import AsyncSessionLocal
 

@@ -55,7 +55,10 @@ def _tables_to_create(sync_conn: Connection) -> list[Table]:
         Call,
         CallbackBooking,
         CallTurn,
+        ContactPermission,
         ContactReview,
+        ContactSessionClosure,
+        ContactState,
         DNCEntry,
         Lead,
     )
@@ -63,7 +66,17 @@ def _tables_to_create(sync_conn: Connection) -> list[Table]:
     insp = inspect(sync_conn)
     pending: list[Table] = []
 
-    for model in (Agent, Call, CallTurn, DNCEntry, ContactReview, CallbackBooking):
+    for model in (
+        Agent,
+        Call,
+        CallTurn,
+        DNCEntry,
+        ContactReview,
+        ContactState,
+        ContactPermission,
+        ContactSessionClosure,
+        CallbackBooking,
+    ):
         if not insp.has_table(model.__tablename__):
             pending.append(cast(Table, model.__table__))
 

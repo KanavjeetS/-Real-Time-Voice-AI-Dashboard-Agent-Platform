@@ -9,11 +9,15 @@ import {
   Loader2,
   Phone,
   ShieldAlert,
-  Trash2,
 } from "lucide-react";
 import { VoiceOrb } from "@/components/VoiceOrb";
-import type { AgentProfile, AuthUser, DncEntry } from "@/lib/types";
-import { hasRole, previewE164 } from "@/lib/types";
+import { ContactPermissionPanel } from "@/components/dashboard/ContactPermissionPanel";
+import { ApiError } from "@/lib/api";
+import type {
+  AgentProfile, AuthUser, ContactPermissionApproval, ContactPermissionAudit, ContactPermissionStatus, DncEntry,
+  InitiatedCall, InitiateCallRequest,
+} from "@/lib/types";
+import { hasRole, isPermissionId, previewE164 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface DialAndDncPanelProps {
@@ -24,13 +28,12 @@ interface DialAndDncPanelProps {
   activeCallsCount: number;
   dncEntries: DncEntry[];
   dncLoading: boolean;
-  onInitiateCall: (payload: {
-    phone_number: string;
-    agent_id?: string;
-    lead_name?: string;
-  }) => Promise<{ call_sid: string; status: string; to: string; mode?: string }>;
+  onInitiateCall: (payload: InitiateCallRequest) => Promise<InitiatedCall>;
   onAddDnc: (payload: { phone_number: string; reason: string }) => Promise<void>;
-  onRemoveDnc: (phoneNumber: string) => Promise<void>;
+  onApproveContactPermission: (receipt: string) => Promise<ContactPermissionApproval>;
+  onGetContactPermissionStatus: (phoneNumber: string) => Promise<ContactPermissionStatus>;
+  onGetContactPermissionAudit: (permissionId: string) => Promise<ContactPermissionAudit>;
+  onRevokeContactPermission: (permissionId: string, evidenceRef: string) => Promise<{ revoked: boolean }>;
   onRefreshDnc: () => void;
 }
 
@@ -44,11 +47,14 @@ export function DialAndDncPanel({
   dncLoading,
   onInitiateCall,
   onAddDnc,
-  onRemoveDnc,
+  onApproveContactPermission,
+  onGetContactPermissionStatus,
+  onGetContactPermissionAudit,
+  onRevokeContactPermission,
   onRefreshDnc,
 }: DialAndDncPanelProps) {
   const [phoneNumber, setPhoneNumber] = useState("");
-  const [leadName, setLeadName] = useState("");
+  const [permissionId, setPermissionId] = useState("");
   const [calling, setCalling] = useState(false);
   const [callResult, setCallResult] = useState<{ success: boolean; message: string } | null>(null);
 
@@ -59,7 +65,9 @@ export function DialAndDncPanel({
 
   const canOperate = hasRole(user, "operator");
   const e164 = previewE164(phoneNumber);
-  const isLive = calling || activeCallsCount > 0;
+  const isActive = calling || activeCallsCount > 0;
+  const permissionValid = isPermissionId(permissionId.trim());
+  const agentValid = agents.some((agent) => agent.id === selectedAgent && agent.is_active !== false);
 
   const handleDial = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -82,22 +90,36 @@ export function DialAndDncPanel({
       });
       return;
     }
+    if (!agentValid || !permissionValid) {
+      setCallResult({ success: false, message: "Select an active agent and enter an approved permission ID." });
+      return;
+    }
     setCalling(true);
     setCallResult(null);
+    const submittedPermissionId = permissionId.trim();
+    // Never offer one-click retry after an ambiguous outcome; a permission is one-shot.
+    setPermissionId("");
     try {
       const data = await onInitiateCall({
         phone_number: e164,
-        agent_id: selectedAgent || undefined,
-        lead_name: leadName.trim() || undefined,
+        agent_id: selectedAgent,
+        permission_id: submittedPermissionId,
       });
+      setPhoneNumber("");
+      if (data.mode !== "offline") {
+        setCallResult({ success: false, message: "Unexpected API mode. Stop and ask an administrator to review the attempt; do not retry." });
+        return;
+      }
       setCallResult({
         success: true,
-        message: `Call initiated (${data.mode || "live"}) to ${data.to}. SID: ${data.call_sid}`,
+        message: `Offline call simulated for number ending ${e164.slice(-4)}. Permission used; no carrier call was placed.`,
       });
     } catch (err) {
       setCallResult({
         success: false,
-        message: err instanceof Error ? err.message : "Failed to initiate call.",
+        message: err instanceof ApiError && err.status === 409
+          ? "Dial blocked by the server. Check permission, expiry, scope, DNC and contact-review status with an administrator."
+          : "Dial could not be confirmed. Ask an administrator to inspect the recorded attempt before trying again.",
       });
     } finally {
       setCalling(false);
@@ -129,45 +151,31 @@ export function DialAndDncPanel({
         reason: dncReason.trim() || "manual_opt_out",
       });
       setDncPhone("");
-      setDncFeedback({ success: true, message: `${normalized} added to DNC blocklist.` });
-    } catch (err) {
+      setDncFeedback({ success: true, message: `Number ending ${normalized.slice(-4)} added to the permanent DNC registry.` });
+    } catch {
       setDncFeedback({
         success: false,
-        message: err instanceof Error ? err.message : "Failed to update DNC list.",
+        message: "DNC update could not be confirmed. Review the registry before retrying.",
       });
     } finally {
       setDncSubmitting(false);
     }
   };
 
-  const handleRemoveDnc = async (phone: string) => {
-    if (!canOperate) return;
-    setDncFeedback(null);
-    try {
-      await onRemoveDnc(phone);
-      setDncFeedback({ success: true, message: `${phone} removed from DNC blocklist.` });
-    } catch (err) {
-      setDncFeedback({
-        success: false,
-        message: err instanceof Error ? err.message : "Failed to remove DNC entry.",
-      });
-    }
-  };
-
   return (
     <div className="grid grid-cols-1 gap-8 py-4 lg:grid-cols-12">
       <div className="flex flex-col items-center space-y-6 lg:col-span-7">
-        <VoiceOrb active={isLive} size="lg" />
+        <VoiceOrb active={isActive} size="lg" />
         <p className="max-w-md text-center text-sm text-zinc-300">
-          Initiate an outbound bilingual EN/HI AI voice call with real-time intent tracking,
-          confirmation guardrails, and DNC compliance.
+          Exercise bilingual EN/HI voice call handling with synthetic numbers, an external
+          permission receipt, and server-enforced contact restrictions. No real carrier dialing.
         </p>
 
         <form onSubmit={handleDial} className="glass-panel relative w-full space-y-6 p-6 sm:p-8">
           <div>
-            <h2 className="text-2xl font-bold text-white">Initiate Outbound Call</h2>
+            <h2 className="text-2xl font-bold text-white">Simulate Outbound Call</h2>
             <p className="text-sm text-zinc-300">
-              Select an agent profile and enter a synthetic or verified customer number.
+              Select an active agent, a synthetic number, and a one-shot permission approved by an administrator.
             </p>
           </div>
 
@@ -178,13 +186,14 @@ export function DialAndDncPanel({
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-bold uppercase tracking-wide text-amber-200">
-                TRAI Calling Hours &amp; Recording Consent Notice
+                Offline-only contact permission notice
               </p>
               <p className="leading-relaxed text-amber-100/90">
-                All outbound calls announce bilingual recording consent (EN/HI), enforce the
-                Do-Not-Call (DNC) registry, and respect Indian TRAI calling hours (09:00–21:00 IST
-                when enabled). Use reserved test numbers such as +15550100100 or +15550100199 for
-                offline testing.
+                Real carrier calls and new call recording are disabled. This is not proof of consent,
+                regulatory compliance, or carrier readiness. Use synthetic test numbers only. The
+                server rejects missing, expired, already used, out-of-scope or blocked permissions.
+                Scope: voice / loan follow-up.
+                Contact history may require fresh external evidence and human review.
               </p>
             </div>
           </div>
@@ -216,7 +225,8 @@ export function DialAndDncPanel({
                 type="tel"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder="+910000000000"
+                placeholder="+15550100100"
+                autoComplete="off"
                 className="glass-input pr-12"
               />
               <Globe
@@ -225,26 +235,22 @@ export function DialAndDncPanel({
               />
             </div>
             <p className="font-mono text-xs text-zinc-300">
-              E.164 preview:{" "}
-              <span className="text-indigo-300">{e164 || "Enter +91XXXXXXXXXX or +15550100100"}</span>
+              E.164 check:{" "}
+              <span className="text-indigo-300">{e164 ? `Valid format · ending ${e164.slice(-4)}` : "Enter a synthetic E.164 test number"}</span>
             </p>
           </div>
 
           <div className="space-y-2">
-            <label
-              htmlFor="dial-lead-name"
-              className="block text-xs font-bold uppercase tracking-widest text-zinc-300"
-            >
-              Lead Name (Optional)
+            <label htmlFor="dial-permission-id" className="block text-xs font-bold uppercase tracking-widest text-zinc-300">
+              Approved Permission ID
             </label>
-            <input
-              id="dial-lead-name"
-              type="text"
-              value={leadName}
-              onChange={(e) => setLeadName(e.target.value)}
-              placeholder="Aarav Sharma"
-              className="glass-input py-2.5 text-sm"
-            />
+            <input id="dial-permission-id" type="text" value={permissionId}
+              onChange={(e) => setPermissionId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={36}
+              aria-describedby="dial-permission-help" className="glass-input py-2.5 text-sm" />
+            <p id="dial-permission-help" className="text-xs text-zinc-300">
+              Required. Paste the ID issued by the server after an administrator approves a signed external receipt. This input does not create permission.
+            </p>
           </div>
 
           <div className="space-y-3">
@@ -260,6 +266,7 @@ export function DialAndDncPanel({
                     key={agent.id}
                     type="button"
                     aria-pressed={selectedAgent === agent.id}
+                    disabled={agent.is_active === false}
                     onClick={() => onSelectAgent(agent.id)}
                     className={cn(
                       "glass-panel flex cursor-pointer items-center gap-3 p-4 text-left transition-colors",
@@ -293,18 +300,18 @@ export function DialAndDncPanel({
 
           <button
             type="submit"
-            disabled={!canOperate || calling || !phoneNumber.trim()}
+            disabled={!canOperate || calling || !e164 || !permissionValid || !agentValid}
             className="btn-primary w-full rounded-xl py-3.5 text-sm font-bold"
           >
             {calling ? (
               <>
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                <span>Initiating Call…</span>
+                <span>Simulating Call…</span>
               </>
             ) : (
               <>
                 <Phone className="h-5 w-5" aria-hidden="true" />
-                <span>Call Now</span>
+                <span>Simulate Call</span>
               </>
             )}
           </button>
@@ -328,6 +335,14 @@ export function DialAndDncPanel({
             </div>
           )}
         </form>
+        {hasRole(user, "admin") && user && (
+          <ContactPermissionPanel key={`${user.tenant_id}:${user.user_id}:${user.auth_method}`}
+            canApprove={user.auth_method === "jwt"}
+          onApprove={onApproveContactPermission}
+            onGetStatus={onGetContactPermissionStatus}
+            onGetAudit={onGetContactPermissionAudit}
+            onRevoke={onRevokeContactPermission} />
+        )}
       </div>
 
       <section aria-labelledby="dnc-section-title" className="glass-panel space-y-6 p-6 lg:col-span-5">
@@ -339,7 +354,7 @@ export function DialAndDncPanel({
                 DNC Opt-Out Registry
               </h2>
               <p className="text-xs text-zinc-300">
-                Numbers on this list are blocked before dialing.
+                Permanent opt-outs. This dashboard cannot remove them or override them with permission.
               </p>
             </div>
           </div>
@@ -365,7 +380,8 @@ export function DialAndDncPanel({
               type="tel"
               value={dncPhone}
               onChange={(e) => setDncPhone(e.target.value)}
-              placeholder="+910000000000"
+              placeholder="+15550100100"
+              autoComplete="off"
               className="glass-input py-2.5 text-sm"
             />
           </div>
@@ -424,20 +440,12 @@ export function DialAndDncPanel({
                   className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="font-mono text-sm text-white">{entry.phone}</p>
+                    <p className="font-mono text-sm text-white">Number ending {entry.phone.slice(-4)}</p>
                     <p className="truncate text-xs text-zinc-300">
                       {entry.reason || "opt_out"} · {entry.source || "manual"}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!canOperate}
-                    onClick={() => handleRemoveDnc(entry.phone)}
-                    aria-label={`Remove ${entry.phone} from DNC list`}
-                    className="cursor-pointer rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-rose-200 transition-colors hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  <span className="badge-pill bg-rose-500/15 text-rose-200">Permanent</span>
                 </li>
               ))}
             </ul>

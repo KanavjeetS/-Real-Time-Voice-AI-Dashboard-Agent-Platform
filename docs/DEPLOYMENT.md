@@ -1,6 +1,6 @@
 # Deployment Guide
 
-Operational guide for running **Bilingual Voice Agent** locally (zero-key offline mode) and in production.
+Operational guide for running **Bilingual Voice Agent** locally (zero-key synthetic protocol mode) and private staging only. Live carrier paths are hard-disabled; no production rollout is approved.
 
 > **System design & ops:** See [design.md](./design.md), [ARCHITECTURE.md](./ARCHITECTURE.md), and [runbook.md](./runbook.md).
 
@@ -23,7 +23,7 @@ docker compose up -d --build
 | **API Docs (dev only)** | `http://localhost:18081/docs` | `8080` | Disabled when `APP_ENV=production` |
 
 ### Compose Services
-- `postgres` (`pgvector/pgvector:pg16`) — internal network only, initialized with `scripts/init_db.sql` + Alembic `0001_initial_schema`
+- `postgres` (`pgvector/pgvector:pg16`) — internal network only, initialized with `scripts/init_db.sql` + Alembic migration head
 - `redis` (`redis:7-alpine`) — internal network only, password-protected (`REDIS_PASSWORD`)
 - `api` (Python 3.12-slim) — runs `alembic upgrade head` on startup, then `uvicorn main:app --port 8080`
 - `worker` — Layer 4 background CRM summary, lead score sync, and Slack alert worker
@@ -82,25 +82,23 @@ NEXT_PUBLIC_API_URL=http://localhost:18081 NEXT_PUBLIC_WS_URL=ws://localhost:180
 | `FRONTEND_HOST_PORT` | `13000` | Docker Compose host port for Next.js frontend |
 | `POSTGRES_PASSWORD` | `vahanai-local-dev-pass` (override!) | PostgreSQL password |
 | `REDIS_PASSWORD` | `vahanai-local-redis-pass` (override!) | Redis password |
-| `STT_PROVIDER` | `offline` (Compose) / `auto` | `offline`, `deepgram`, `groq`, `faster-whisper`, or `auto` |
-| `LLM_PROVIDER` | `offline` (Compose) / `auto` | `offline`, `groq`, or `auto` |
-| `TTS_PROVIDER` | `offline` (Compose) / `edge` | `offline`, `edge` (requires `ffmpeg` + internet), or `kokoro` |
-| `TWILIO_MODE` | `offline` (Compose) / `auto` | `offline` or `live` |
+| `STT_PROVIDER` | `offline` | Synthetic media requires offline; pinned human-speech diagnostic runs separately |
+| `LLM_PROVIDER` | `offline` | Synthetic media and summary workers reject external providers |
+| `TTS_PROVIDER` | `offline` | Synthetic media requires offline |
+| `TWILIO_MODE` | `offline` | Keep offline; live media, dial and transfer are disabled |
+| `CONTACT_VERIFIER_KEY` | Empty | Independent externally managed HMAC verification key (>=32 bytes, no shared app/service credential); required for offline REST dial permission, never for synthetic protocol bench |
 | `TWILIO_WEBHOOK_BASE_URL` | `http://localhost:18081` | Public HTTPS URL (no trailing slash) for Twilio HMAC validation |
-| `GROQ_API_KEY` / `DEEPGRAM_API_KEY` | Empty (optional) | Required only for live Groq LLM/STT or Deepgram streaming |
+| `GROQ_API_KEY` / `DEEPGRAM_API_KEY` | Empty | Not used by synthetic call paths; do not populate real credentials |
 
 ---
 
-## 5. ngrok (Live Twilio Phone Testing)
+## 5. Offline validation only
 
-```bash
-ngrok http 18081
-# Set TWILIO_WEBHOOK_BASE_URL=https://xxxx.ngrok-free.app (no trailing slash)
-```
+Do not expose the local socket to a public carrier or configure real phone/provider credentials. Use the signed loopback simulator and [contact permission test protocol](contact-permissions.md) with synthetic, reserved example numbers.
 
 ---
 
-## 6. Production Checklist
+## 6. Isolated staging safety checklist (not a production release)
 
 - [ ] Set `APP_ENV=production` and `SECRET_KEY` (`>=32` random chars)
 - [ ] Configure `AUTH_DEMO_USERS_JSON` or `API_KEYS` (dev demo credentials are disabled in production)
@@ -109,4 +107,6 @@ ngrok http 18081
 - [ ] Keep `TWILIO_VALIDATE_SIGNATURE=true` and `AUTH_ENABLED=true`
 - [ ] Run `alembic upgrade head` during release rollout
 - [ ] Scrape `/metrics` with Prometheus and configure alerts on `/readyz`
-- [ ] Set `TTS_PROVIDER=edge` (or `kokoro` with `local-models` extra) and `STARTUP_WARM_MODELS=true`
+- [ ] Keep all providers offline and `STARTUP_WARM_MODELS=false`; do not upload real phone, transcript or credential data
+- [ ] Confirm `live_telephony_enabled=false`; verify migrated permission store separately from general simulator readiness
+- [ ] Retain consent and DNC history across backup/restore; [rotate verifier and reconcile](contact-permissions.md) before restarting offline permission tests

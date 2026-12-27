@@ -7,6 +7,7 @@ import uuid
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
+from tests.consent_fixture import approve
 from twilio.request_validator import RequestValidator
 
 from app.core.config import settings
@@ -54,7 +55,7 @@ async def test_health_readyz_metrics_and_request_id() -> None:
         assert "vahanai_turn_total_latency_seconds" in r_metrics.text
 
 
-async def test_auth_rbac_matrix_and_api_key() -> None:
+async def test_auth_rbac_matrix_and_api_key(verifier_key: str) -> None:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
         # Unauthenticated requests rejected
@@ -84,11 +85,12 @@ async def test_auth_rbac_matrix_and_api_key() -> None:
             )
         ).status_code == 403
 
-        # Operator can dial & book callbacks, cannot create agents
+        # Operator can dial only with a separate verified one-shot permission.
+        permission_id = await approve(client, verifier_key, "+919000000000")
         dial_resp = await client.post(
             "/api/v1/calls/initiate",
             headers={"Authorization": f"Bearer {operator_tok}"},
-            json={"phone_number": "9000000000"},
+            json={"phone_number": "9000000000", "permission_id": permission_id},
         )
         assert dial_resp.status_code == 200
         call_sid = dial_resp.json()["call_sid"]
@@ -142,7 +144,7 @@ async def test_auth_rbac_matrix_and_api_key() -> None:
         assert api_key_me.json()["auth_method"] == "api_key"
 
 
-async def test_dnc_pre_dial_block_callbacks_and_warm_transfer() -> None:
+async def test_dnc_pre_dial_block_callbacks_and_warm_transfer(verifier_key: str) -> None:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
         op_tok = await _login(client, "operator")
@@ -163,14 +165,16 @@ async def test_dnc_pre_dial_block_callbacks_and_warm_transfer() -> None:
         )
         assert dial_blocked.status_code == 409
 
-        # Remove from DNC -> dial succeeds
+        # A permanent opt-out cannot be unenrolled through this API.
         dnc_del = await client.delete("/api/v1/dnc/+919000000123", headers=headers)
-        assert dnc_del.status_code == 200
+        assert dnc_del.status_code == 409
+        # A separate synthetic target with affirmative, scoped permission remains usable.
+        permission_id = await approve(client, verifier_key, "+12025550121")
 
         dial_ok = await client.post(
             "/api/v1/calls/initiate",
             headers=headers,
-            json={"phone_number": "+919000000123"},
+            json={"phone_number": "+12025550121", "permission_id": permission_id},
         )
         assert dial_ok.status_code == 200
         call_sid = dial_ok.json()["call_sid"]
@@ -289,8 +293,9 @@ async def test_twilio_hmac_xml_escape_and_signed_recordings(
         assert play_bad.status_code == 403
 
 
-async def test_rate_limit_and_body_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "MAX_BODY_BYTES", 256)
+async def test_rate_limit_and_body_size_limit(
+    monkeypatch: pytest.MonkeyPatch, verifier_key: str
+) -> None:
     monkeypatch.setattr(user_call_rate_limiter, "_capacity", 1.0)
     user_call_rate_limiter.reset()
 
@@ -299,6 +304,8 @@ async def test_rate_limit_and_body_size_limit(monkeypatch: pytest.MonkeyPatch) -
         op_tok = await _login(client, "operator")
         headers = {"Authorization": f"Bearer {op_tok}"}
 
+        permit = await approve(client, verifier_key, "+919000000000")
+        monkeypatch.setattr(settings, "MAX_BODY_BYTES", 256)
         # Oversized body -> 413
         oversized = await client.post(
             "/api/v1/dnc",
@@ -311,7 +318,7 @@ async def test_rate_limit_and_body_size_limit(monkeypatch: pytest.MonkeyPatch) -
         r1 = await client.post(
             "/api/v1/calls/initiate",
             headers=headers,
-            json={"phone_number": "9000000000"},
+            json={"phone_number": "9000000000", "permission_id": permit},
         )
         assert r1.status_code == 200
         r2 = await client.post(

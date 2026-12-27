@@ -1,17 +1,19 @@
-# Deploy Bilingual Voice Agent (Split Cloud: Vercel + Railway/Render)
+# Deployment architecture (private staging only: Vercel + Railway/Render)
+
+**This candidate is not production-ready.** Live carrier initiation, transfer and media are hard-disabled, and the known consent/ASR evaluation gaps remain. These are architecture notes, not authorization to deploy or configure real provider credentials.
 
 Vercel serverless functions do not support persistent Twilio Media Streams WebSockets or background Redis workers, so the stack splits across two hosts:
 
 | Component | Host | Why |
 |---|---|---|
 | **Dashboard** (Next.js) | **Vercel** | Static/SSR UI and global CDN |
-| **Voice API** (FastAPI + Twilio WS) | **Railway** or **Render** | Long-lived WebSockets, Python 3.12, `ffmpeg` + Edge TTS |
+| **Voice API** (FastAPI + Twilio WS) | **Railway** or **Render** | Long-lived synthetic WebSockets and Python 3.12 |
 | **Database** | Managed PostgreSQL (e.g. Supabase / Neon) | `alembic upgrade head` compatible |
 | **Redis** | Managed Redis (e.g. Upstash / Redis Cloud) | Job queue + conversation memory |
 
 ---
 
-## 1. Deploy Voice API (Railway — Recommended)
+## 1. Isolated private staging configuration (not executed)
 
 1. Create a Railway project from the GitHub repository; Railway builds `Dockerfile` via `railway.toml` (`EXPOSE 8080`, healthcheck `/health`).
 2. Configure environment variables (never commit `.env`):
@@ -26,18 +28,19 @@ Vercel serverless functions do not support persistent Twilio Media Streams WebSo
    | `DATABASE_URL` | `postgresql+asyncpg://<user>:<password>@<host>:5432/<db>` |
    | `REDIS_URL` | Managed Redis URL |
    | `USE_DATABASE` | `true` |
-   | `LLM_PROVIDER` | `groq` (with `GROQ_API_KEY`) or `offline` |
-   | `STT_PROVIDER` | `deepgram` / `groq` or `offline` |
-   | `TTS_PROVIDER` | `edge` (default in `Dockerfile` with `ffmpeg`) or `offline` |
-   | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_PHONE_NUMBER` | Live Twilio credentials |
+   | `LLM_PROVIDER` | `offline` |
+   | `STT_PROVIDER` | `offline` |
+   | `TTS_PROVIDER` | `offline` |
+   | `TWILIO_MODE` | `offline`; no real carrier credentials |
+   | `CONTACT_VERIFIER_KEY` | Independently controlled synthetic verifier only; absent means offline REST dial unavailable |
    | `TWILIO_WEBHOOK_BASE_URL` | `https://<railway-domain>.up.railway.app` (no trailing slash) |
    | `TWILIO_VALIDATE_SIGNATURE` | `true` |
 
-3. Generate the public Railway domain and set `TWILIO_WEBHOOK_BASE_URL` to match it exactly.
+3. Use only an isolated protected staging origin with synthetic data. Never expose a carrier webhook. The production-deploy shortcut is intentionally disabled.
 
 ---
 
-## 2. Deploy Dashboard (Vercel)
+## 2. Dashboard architecture (not a production deployment instruction)
 
 1. Import the repository in Vercel and set **Root Directory** to `frontend`.
 2. Configure build-time environment variables:
@@ -47,7 +50,7 @@ Vercel serverless functions do not support persistent Twilio Media Streams WebSo
    NEXT_PUBLIC_WS_URL=wss://<your-railway-api>.up.railway.app
    ```
 
-3. Deploy and verify `https://<project>.vercel.app`.
+3. If separately authorized, verify a protected non-production preview only; do not promote production.
 
 ---
 
@@ -65,4 +68,4 @@ Vercel serverless functions do not support persistent Twilio Media Streams WebSo
 |---|---|---|---|
 | **Dashboard** | `http://localhost:13000` | `npm run dev -- -p 13000` | Vercel URL |
 | **API + WS** | `http://localhost:18081` | `uvicorn main:app --app-dir backend --port 18081` | Railway URL |
-| **Twilio Webhooks** | `ngrok http 18081` | `ngrok http 18081` | Railway public URL |
+| **Media protocol** | Signed local simulator | Signed local simulator | Live carrier disabled |

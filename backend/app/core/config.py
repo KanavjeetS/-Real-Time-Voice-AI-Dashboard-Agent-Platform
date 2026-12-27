@@ -63,16 +63,18 @@ class Settings(BaseSettings):
     TWILIO_PHONE_NUMBER: str = ""
     TWILIO_WEBHOOK_BASE_URL: str = "http://localhost:18081"
     TWILIO_VALIDATE_SIGNATURE: bool = True
-    TWILIO_MODE: str = "auto"  # auto | live | offline
+    TWILIO_MODE: str = "offline"  # auto/legacy live are never dial-enabled here
     WARM_TRANSFER_NUMBER: str = ""
+    # Separate external affirmative-consent verifier; never use an app/auth key.
+    CONTACT_VERIFIER_KEY: str = ""
     DEFAULT_PHONE_REGION: str = "IN"
     CALLING_HOURS_START_IST: int = Field(default=9, ge=0, le=23)
     CALLING_HOURS_END_IST: int = Field(default=21, ge=1, le=24)
     ENFORCE_CALLING_HOURS: bool = False
 
     # ── Groq / Deepgram / Providers ───────────
-    STT_PROVIDER: str = "auto"  # auto | deepgram | groq | faster-whisper | offline
-    LLM_PROVIDER: str = "auto"  # auto | groq | offline
+    STT_PROVIDER: str = "offline"  # separate offline diagnostics may select pinned faster-whisper
+    LLM_PROVIDER: str = "offline"  # external service implementations are not enabled for media
     GROQ_API_KEY: str = ""
     GROQ_LLM_MODEL: str = "llama-3.1-8b-instant"
     GROQ_INTENT_MODEL: str = "llama-3.1-8b-instant"
@@ -85,7 +87,7 @@ class Settings(BaseSettings):
     DEEPGRAM_STALL_TIMEOUT_S: float = Field(default=8.0, gt=0.5)
 
     # ── TTS ───────────────────────────────────
-    TTS_PROVIDER: str = "edge"  # auto | edge | kokoro | offline
+    TTS_PROVIDER: str = "offline"
     TTS_VOICE_ENGLISH: str = "af_sarah"
     TTS_VOICE_HINDI: str = "af_sky"
     TTS_EDGE_VOICE_ENGLISH: str = "en-IN-NeerjaNeural"
@@ -205,6 +207,16 @@ class Settings(BaseSettings):
         if prov != "auto":
             return prov
         return "edge"
+
+    @property
+    def synthetic_media_enabled(self) -> bool:
+        """Only the actual local deterministic pipeline can serve synthetic call media."""
+        return (
+            self.effective_twilio_mode == "offline"
+            and self.effective_stt_provider == "offline"
+            and self.effective_llm_provider == "offline"
+            and self.effective_tts_provider == "offline"
+        )
 
     @property
     def effective_twilio_mode(self) -> str:

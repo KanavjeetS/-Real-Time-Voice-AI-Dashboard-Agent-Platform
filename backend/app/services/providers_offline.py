@@ -236,8 +236,10 @@ class OfflineTwilio:
     _calls: ClassVar[dict[str, dict[str, Any]]] = {}
 
     @classmethod
-    def create_call(cls, *, to: str, from_: str, agent_id: str | None = None) -> dict[str, str]:
-        sid = f"CA{uuid.uuid4().hex[:32]}"
+    def create_call(
+        cls, *, to: str, from_: str, agent_id: str | None = None, call_sid: str | None = None
+    ) -> dict[str, str]:
+        sid = call_sid or f"CA{uuid.uuid4().hex[:32]}"
         cls._calls[sid] = {
             "sid": sid,
             "to": to,
